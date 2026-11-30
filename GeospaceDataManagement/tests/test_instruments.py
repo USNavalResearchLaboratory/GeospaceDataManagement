@@ -23,6 +23,7 @@ cannot be updated for that test class mid-test.
 """
 
 import datetime as dt
+import logging
 import numpy as np
 import os
 import pandas as pds
@@ -250,6 +251,39 @@ class TestInstruments(clslib.InstLibTests):
         return
 
     # Tests specifically for the Space Weather instruments
+    @pytest.mark.skipif(no_sw, reason="Space Weather test only")
+    @pytest.mark.first
+    @pytest.mark.parametrize("inst_dict", instruments['mock_download'])
+    def test_loginfo_missing_file(self, inst_dict, caplog):
+        """Test log for info about a missing file when using mock downloads.
+
+        Parameters
+        ----------
+        inst_dict : dict
+            Dictionary containing info to instantiate a specific instrument.
+            Set automatically when `initialize_test_package` is run.
+
+        Notes
+        -----
+        This logging message is not ubiquitous across all instruments, just
+        those in the Space Weather suite.
+
+        """
+        # Initalize the test instrument
+        dkwargs = {"mock_download_dir": self.tempdir.name}
+        test_inst, date = clslib.initialize_test_inst_and_date(inst_dict)
+
+        # Get the logging message
+        with caplog.at_level(logging.INFO, logger='GeospaceDataManagement'):
+            test_inst.download(start=date, **dkwargs)
+
+        # Test the warning
+        captured = caplog.text
+        cap_text = "data may have been saved to an unexpected filename"
+        assert captured.find(cap_text) > 0, "Unexpected text: {:}".format(
+            captured)
+        return
+
     @pytest.mark.skipif(no_sw, reason="Space Weather test only")
     @pytest.mark.second
     def test_45day_forecast_data_length(self):
