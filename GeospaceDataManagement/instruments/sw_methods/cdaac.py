@@ -106,7 +106,12 @@ def download(date_array, tag, inst_id, supported_tags=None,
             found_data = False
             fname = os.path.join(temp_dir.name, inst_dict['tar_name'])
             fname = fname.format(year=yr, day=day)
-            for zip_file in [inst_dict['tar_name'], inst_dict['backup']]:
+
+            zip_files = [inst_dict['tar_name']]
+            if 'backup' in inst_dict.keys():
+                zip_files.extend(inst_dict['backup'])
+
+            for zip_file in zip_files:
                 remote_file = os.path.join(mock_download_dir, zip_file)
 
                 if os.path.isfile(remote_file):
@@ -118,22 +123,24 @@ def download(date_array, tag, inst_id, supported_tags=None,
                 gdm.logger.info(''.join(['Tar file not found, data may have ',
                                          'been saved to an unexpected filename',
                                          '. Check directory: ',
-                                         mock_download_dir]))
-        try:
-            # Uncompress files and remove tarball
-            tar = tarfile.open(fname)
-            if sub_path:
-                # Send to subdirectory.
-                tar.extractall(path=os.path.join(data_path, yrdoystr))
-            else:
-                # Send to top level.
-                tar.extractall(path=data_path)
-            tar.close()
+                                         repr(mock_download_dir)]))
 
-        except tarfile.ReadError:
-            # If file cannot be read as a tarfile, then data does not exist.
-            # Skip this day since there is nothing left to do.
-            pass
+        if os.path.isfile(fname):
+            try:
+                # Uncompress files and remove tarball
+                tar = tarfile.open(fname)
+                if sub_path:
+                    # Send to subdirectory.
+                    tar.extractall(path=os.path.join(data_path, yrdoystr))
+                else:
+                    # Send to top level.
+                    tar.extractall(path=data_path)
+                tar.close()
+
+            except tarfile.ReadError:
+                # If file cannot be read as a tarfile, then data does not exist.
+                # Skip this day since there is nothing left to do.
+                pass
 
     # Remove the temporary directory (even if download fails)
     temp_dir.cleanup()
