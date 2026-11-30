@@ -389,6 +389,40 @@ class InstLibTests(object):
         return
 
     @pytest.mark.first
+    @pytest.mark.mock_download
+    def test_mock_download(self, inst_dict):
+        """Test gdm's ability to process files downloaded by a user.
+
+        Parameters
+        ----------
+        inst_dict : dict
+            Dictionary containing info to instantiate a specific instrument.
+            Set automatically from instruments['mock_download'] when
+            `initialize_test_package` is run.
+
+        """
+        # Initalize the test instrument
+        test_inst, date = initialize_test_inst_and_date(inst_dict)
+
+        # Update the mock data directory
+        dkwargs = {'mock_download_dir': gdm.test_data_path}
+
+        # Clean up any downloaded files
+        if len(test_inst.files.files) > 0:
+            with os.scandir(test_inst.files.data_path) as entries:
+                for entry in entries:
+                    os.remove(entry.path)
+
+        # Download the desired file
+        test_inst.download(start=date, **dkwargs)
+        assert len(test_inst.files.files) > 0, "".join([
+            repr(test_inst.platform), " ", repr(test_inst.name), " ",
+            repr(test_inst.tag), " ", repr(test_inst.inst_id), " failed to ",
+            "download using date=", repr(date), ", mock_download_dir=",
+            dkwargs['mock_download_dir']])
+        return
+
+    @pytest.mark.first
     @pytest.mark.download
     def test_download(self, inst_dict):
         """Test that instruments are downloadable.
@@ -437,35 +471,6 @@ class InstLibTests(object):
         testing.eval_bad_input(test_inst.download, IOError,
                                'file location is not a directory',
                                input_args=[date], input_kwargs=dkwargs)
-        return
-
-    @pytest.mark.first
-    @pytest.mark.mock_download
-    def test_mock_download(self, inst_dict):
-        """Test gdm's ability to process files downloaded by a user.
-
-        Parameters
-        ----------
-        inst_dict : dict
-            Dictionary containing info to instantiate a specific instrument.
-            Set automatically from instruments['mock_download'] when
-            `initialize_test_package` is run.
-
-        """
-        # Initalize the test instrument
-        test_inst, date = initialize_test_inst_and_date(inst_dict)
-
-        # Update the mock data directory
-        dkwargs = {'mock_download_dir': gdm.test_data_path}
-
-        # Test the download
-        assert len(test_inst.files.files) == 0
-        test_inst.download(start=date, **dkwargs)
-        assert len(test_inst.files.files) > 0, "".join([
-            repr(test_inst.platform), " ", repr(test_inst.name), " ",
-            repr(test_inst.tag), " ", repr(test_inst.inst_id), " failed to ",
-            "download using date=", repr(date), ", mock_download_dir=",
-            dkwargs['mock_download_dir']])
         return
 
     @pytest.mark.second
