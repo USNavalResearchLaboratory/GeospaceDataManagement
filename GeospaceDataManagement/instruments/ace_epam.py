@@ -81,6 +81,10 @@ _test_dates = {inst_id: {'realtime': dt.datetime(now.year, now.month, now.day),
                          'historic': dt.datetime(2009, 1, 1)}
                for inst_id in inst_ids.keys()}
 
+# Set the trigger for testing mock downloads
+_test_mock_download = {inst_id: {tag: True for tag in tags.keys()}
+                       for inst_id in inst_ids.keys()}
+
 # Set clean warning tests
 _clean_warn = {inst_id: {tag: mm_ace.clean_warn for tag in inst_ids[inst_id]}
                for inst_id in inst_ids.keys()}

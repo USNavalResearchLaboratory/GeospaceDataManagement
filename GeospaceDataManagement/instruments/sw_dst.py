@@ -60,6 +60,10 @@ tomorrow = today + dt.timedelta(days=1)
 
 _test_dates = {'': {'noaa': dt.datetime(2000, 1, 1), 'lasp': today}}
 
+# Set the trigger for testing mock downloads
+_test_mock_download = {inst_id: {tag: True for tag in tags.keys()}
+                       for inst_id in inst_ids.keys()}
+
 # Other tags assumed to be True
 _test_download_ci = {'': {'noaa': False}}
 
@@ -270,12 +274,6 @@ def download(date_array, tag, inst_id, data_path, mock_download_dir=None):
     Called by GeospaceDataMangaement. Not intended for direct use by user.
 
     """
-    # If a mock download directory was supplied, test to see it exists
-    if mock_download_dir is not None:
-        if not os.path.isdir(mock_download_dir):
-            raise IOError('file location is not a directory: {:}'.format(
-                mock_download_dir))
-
     if tag == 'noaa':
         if mock_download_dir is None:
             # Connect to host, default port

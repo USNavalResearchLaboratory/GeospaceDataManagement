@@ -65,6 +65,10 @@ tomorrow = today + pds.DateOffset(days=1)
 _test_dates = {'': {'prelim': dt.datetime(2009, 1, 1),
                     'daily': tomorrow}}
 
+# Set the trigger for testing mock downloads
+_test_mock_download = {inst_id: {tag: True for tag in tags.keys()}
+                       for inst_id in inst_ids.keys()}
+
 # Other tags assumed to be True
 _test_download_ci = {'': {'prelim': False}}
 

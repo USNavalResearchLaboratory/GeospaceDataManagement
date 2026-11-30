@@ -83,6 +83,10 @@ tomorrow = today + dt.timedelta(days=1)
 # Set test dates
 _test_dates = {'': {'forecast': tomorrow, 'prediction': tomorrow}}
 
+# Set the trigger for testing mock downloads
+_test_mock_download = {inst_id: {tag: True for tag in tags.keys()}
+                       for inst_id in inst_ids.keys()}
+
 # ----------------------------------------------------------------------------
 # Instrument methods
 

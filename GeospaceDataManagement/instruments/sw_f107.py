@@ -116,6 +116,10 @@ _test_dates = {'': {'historic': dt.datetime(2009, 1, 1),
                'obs': {'now': dt.datetime(2009, 1, 1)},
                'adj': {'now': dt.datetime(2009, 1, 1)}}
 
+# Set the trigger for testing mock downloads
+_test_mock_download = {inst_id: {tag: True for tag in tags.keys()}
+                       for inst_id in inst_ids.keys()}
+
 # Other tags assumed to be True
 _test_download_ci = {'': {'prelim': False}}
 

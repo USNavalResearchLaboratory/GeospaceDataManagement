@@ -107,6 +107,10 @@ _test_dates = {'': {'def': dt.datetime(2009, 1, 1),
                     'recent': today,
                     '45day': today}}
 
+# Set the trigger for testing mock downloads
+_test_mock_download = {inst_id: {tag: True for tag in tags.keys()}
+                       for inst_id in inst_ids.keys()}
+
 # ----------------------------------------------------------------------------
 # Instrument methods
 

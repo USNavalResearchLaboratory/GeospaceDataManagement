@@ -125,10 +125,6 @@ def get_local_or_remote_text(url, mock_download_dir, filename):
         else:
             raw_txt = req.text if req.ok else None
     else:
-        if not os.path.isdir(mock_download_dir):
-            raise IOError('file location is not a directory: {:}'.format(
-                mock_download_dir))
-
         furl = os.path.join(mock_download_dir, filename)
 
         if os.path.isfile(furl):

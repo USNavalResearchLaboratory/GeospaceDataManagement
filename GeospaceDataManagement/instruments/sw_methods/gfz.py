@@ -93,20 +93,7 @@ def json_downloads(date_array, data_path, local_file_prefix, local_date_fmt,
         If True, uses certificate verification; if False will not do so
         (default=True)
 
-    Raises
-    ------
-    IOError
-        If there is a gateway timeout when downloading data or if an unknown
-        mock download directory is supplied.
-
     """
-
-    # If a mock download directory was supplied, test to see it exists
-    if mock_download_dir is not None:
-        if not os.path.isdir(mock_download_dir):
-            raise IOError('file location is not a directory: {:}'.format(
-                mock_download_dir))
-
     # Set the local variables
     base_url = "https://kp.gfz.de/app/json/"
     time_fmt = "%Y-%m-%dT%H:%M:%SZ"
@@ -208,8 +195,6 @@ def kp_ap_cp_download(platform, name, date_array, tag, inst_id, data_path,
     ------
     ValueError
         If an unknown instrument module is supplied.
-    IOError
-        If an unknown mock download directory is supplied.
 
     Notes
     -----
@@ -217,12 +202,6 @@ def kp_ap_cp_download(platform, name, date_array, tag, inst_id, data_path,
     the standard GeospaceDataManagement data paths
 
     """
-    # If a mock download directory was supplied, test to see it exists
-    if mock_download_dir is not None:
-        if not os.path.isdir(mock_download_dir):
-            raise IOError('file location is not a directory: {:}'.format(
-                mock_download_dir))
-
     # Set the page for the definitive or nowcast Kp
     burl = ''.join(['https://datapub.gfz.de/download/10.5880.Kp.0001',
                     '/Kp_', 'nowcast' if tag == 'now' else 'definitive', '/'])
