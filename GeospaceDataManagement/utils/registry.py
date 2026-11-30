@@ -110,8 +110,8 @@ def register(module_names, overwrite=False):
     Registering a module that contains code other than GeospaceDataManagement
     instrument files could result in unexpected consequences.
 
-    Note
-    ----
+    Notes
+    -----
     Modules should be importable using
     ::
 
