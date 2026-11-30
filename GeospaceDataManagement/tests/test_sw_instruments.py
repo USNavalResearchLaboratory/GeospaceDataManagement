@@ -24,6 +24,7 @@ import datetime as dt
 import logging
 import os
 import pytest
+import tempfile
 
 # Import the instrument package and test classes
 import GeospaceDataManagement as gdm
@@ -207,8 +208,13 @@ class TestSWInstrumentLogging(object):
         those in the Space Weather suite.
 
         """
+        # Set up the temporary directory
+        tempdir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        saved_path = gdm.params['data_dirs']
+        gdm.params._set_data_dirs(path=tempdir.name, store=False)
+
         # Initalize the test instrument
-        dkwargs = {"mock_download_dir": self.tempdir.name}
+        dkwargs = {"mock_download_dir": tempdir.name}
         test_inst, date = clslib.initialize_test_inst_and_date(inst_dict)
 
         # Get the logging message
@@ -220,4 +226,8 @@ class TestSWInstrumentLogging(object):
         cap_text = "data may have been saved to an unexpected filename"
         assert captured.find(cap_text) > 0, "Unexpected text: {:}".format(
             captured)
+
+        # Clean up the temporary directory
+        gdm.params._set_data_dirs(saved_path, store=False)
+        tempdir.cleanup()
         return
