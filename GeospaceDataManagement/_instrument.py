@@ -3274,6 +3274,7 @@ class Instrument(object):
         kwargs['tag'] = self.tag
         kwargs['inst_id'] = self.inst_id
         kwargs['data_path'] = self.files.data_path
+        kwargs['mock_download_dir'] = mock_download_dir
         for kwarg in self.kwargs['download']:
             if kwarg not in kwargs:
                 kwargs[kwarg] = self.kwargs['download'][kwarg]
