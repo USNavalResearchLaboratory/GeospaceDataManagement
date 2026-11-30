@@ -243,8 +243,8 @@ def list_files(tag, inst_id, data_path, kindat='', format_str=None,
     return out
 
 
-def download(date_array, tag, inst_id, data_path, user=None, password=None,
-             file_type='hdf5', kindat=''):
+def download(date_array, tag, inst_id, data_path, mock_download_dir=None,
+             user=None, password=None, file_type='hdf5', kindat=''):
     """Download data from Madrigal.
 
     Parameters
@@ -258,6 +258,10 @@ def download(date_array, tag, inst_id, data_path, user=None, password=None,
         Instrument ID used for particular dataset.
     data_path : str
         Path to directory to download data to.
+    mock_download_dir : str or NoneType
+        Local directory with downloaded files or None. If not None, will
+        process any files with the correct name and date as if they were
+        downloaded. (default=None)
     user : str or NoneType
         User name, raises an error if user not supplied. (default=None)
     password : str or NoneType
@@ -287,8 +291,8 @@ def download(date_array, tag, inst_id, data_path, user=None, password=None,
 
     """
     general.download(date_array, inst_code=tag, kindat=kindat,
-                     data_path=data_path, user=user, password=password,
-                     file_type=file_type)
+                     data_path=data_path, mock_download_dir=mock_download_dir,
+                     user=user, password=password, file_type=file_type)
     return
 
 

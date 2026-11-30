@@ -231,8 +231,9 @@ def load(fnames, tag='', inst_id=''):
     return data
 
 
-def download(date_array, tag='', inst_id='', data_path=None, user=None,
-             password=None, file_type='hdf5'):
+def download(date_array, tag='', inst_id='', data_path=None,
+             mock_download_dir=None, user=None, password=None,
+             file_type='hdf5'):
     """Download DMSP SSJ4 data from Madrigal.
 
     Parameters
@@ -248,6 +249,10 @@ def download(date_array, tag='', inst_id='', data_path=None, user=None,
         is provided by GeospaceDataManagement. (default='')
     data_path : str
         Path to directory to download data to. (default=None)
+    mock_download_dir : str or NoneType
+        Local directory with downloaded files or None. If not None, will
+        process any files with the correct name and date as if they were
+        downloaded. (default=None)
     user : str
         User string input used for download. Provided by user and passed via
         GeospaceDataManagement. If an account is required for downloads this
@@ -277,5 +282,6 @@ def download(date_array, tag='', inst_id='', data_path=None, user=None,
     # Download the remote files
     general.download(date_array, inst_code=str(madrigal_inst_code),
                      kindat=madrigal_tag[inst_id][tag], data_path=data_path,
-                     user=user, password=password, file_type=file_type)
+                     mock_download_dir=mock_download_dir, user=user,
+                     password=password, file_type=file_type)
     return

@@ -212,9 +212,9 @@ def list_files(tag, inst_id, data_path=None, format_str=None,
     return out
 
 
-def download(date_array, tag='', inst_id='', data_path=None, user=None,
-             password=None, url='https://cedar.openmadrigal.org',
-             file_type='netCDF4'):
+def download(date_array, tag='', inst_id='', data_path=None,
+             mock_download_dir=None, user=None, password=None,
+             url='https://cedar.openmadrigal.org', file_type='netCDF4'):
     """Download data from Madrigal.
 
     Parameters
@@ -230,6 +230,10 @@ def download(date_array, tag='', inst_id='', data_path=None, user=None,
         is provided by GeospaceDataManagement. (default='')
     data_path : str
         Path to directory to download data to. (default=None)
+    mock_download_dir : str or NoneType
+        Local directory with downloaded files or None. If not None, will
+        process any files with the correct name and date as if they were
+        downloaded. (default=None)
     user : str
         User string input used for download. Provided by user and passed via
         GeospaceDataManagement. (default=None)
@@ -258,7 +262,8 @@ def download(date_array, tag='', inst_id='', data_path=None, user=None,
 
     general.download(date_array, inst_code=str(madrigal_inst_code),
                      kindat=madrigal_tag[inst_id][tag], data_path=data_path,
-                     user=user, password=password, file_type=file_type, url=url)
+                     mock_download_dir=mock_download_dir, user=user,
+                     password=password, file_type=file_type, url=url)
 
     return
 
