@@ -233,8 +233,8 @@ def list_files(tag='', inst_id='', data_path=None, format_str=None):
     format_str : str or NoneType
         User specified file format not supported here. (default=None)
 
-    Return
-    ------
+    Returns
+    -------
     file_list : pds.Series
         A series containing the verified available files
 

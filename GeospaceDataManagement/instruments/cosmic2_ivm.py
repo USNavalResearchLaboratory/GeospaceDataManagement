@@ -80,13 +80,7 @@ _test_dates = {inst_id: {'': dt.datetime(2021, 1, 1)}
 
 
 def init(self):
-    """Initialize the Instrument object with instrument specific values.
-
-    Note
-    ----
-    Runs once upon instantiation.
-
-    """
+    """Initialize the Instrument object with instrument specific values."""
     ack = ' '.join(('FORMOSAT-7/COSMIC-2 is a partnership between the National',
                     'Space Organization in Taiwan and NOAA, the U.S. Air',
                     'Force, and the University Corporation for Atmospheric',
