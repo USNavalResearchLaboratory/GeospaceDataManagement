@@ -115,8 +115,10 @@ def download(date_array, tag, inst_id, supported_tags=None,
                     break
 
             if not found_data:
-                gdm.logger.info('Tar file not found in directory: {:}'.format(
-                    mock_download_dir))
+                gdm.logger.info(''.join(['Tar file not found, data may have ',
+                                         'been saved to an unexpected filename',
+                                         '. Check directory: ',
+                                         mock_download_dir]))
         try:
             # Uncompress files and remove tarball
             tar = tarfile.open(fname)
