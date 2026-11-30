@@ -27,6 +27,7 @@ import pytest
 
 # Import the instrument package and test classes
 import GeospaceDataManagement as gdm
+import GeospaceDataManagement.tests.classes.cls_instrument_library as clslib
 from GeospaceDataManagement.utils import generate_instrument_list
 
 
@@ -188,4 +189,35 @@ class TestSWInstrumentLogging(object):
                             inst.files.data_path.replace('f107', 'ssn'),
                             inst.files.data_path.replace('f107', 'flare')]
 
+        return
+
+    @pytest.mark.parametrize("inst_dict", sw_instruments['download'])
+    def test_loginfo_missing_file(self, inst_dict, caplog):
+        """Test log for info about a missing file when using mock downloads.
+
+        Parameters
+        ----------
+        inst_dict : dict
+            Dictionary containing info to instantiate a specific instrument.
+            Set automatically when `initialize_test_package` is run.
+
+        Notes
+        -----
+        This logging message is not ubiquitous across all instruments, just
+        those in the Space Weather suite.
+
+        """
+        # Initalize the test instrument
+        dkwargs = {"mock_download_dir": self.tempdir.name}
+        test_inst, date = clslib.initialize_test_inst_and_date(inst_dict)
+
+        # Get the logging message
+        with caplog.at_level(logging.INFO, logger='GeospaceDataManagement'):
+            test_inst.download(start=date, **dkwargs)
+
+        # Test the warning
+        captured = caplog.text
+        cap_text = "data may have been saved to an unexpected filename"
+        assert captured.find(cap_text) > 0, "Unexpected text: {:}".format(
+            captured)
         return
