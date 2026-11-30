@@ -15,6 +15,7 @@
 
 import os
 import requests
+import shutil
 import tarfile
 import tempfile
 
@@ -93,7 +94,7 @@ def download(date_array, tag, inst_id, supported_tags=None,
                     except requests.exceptions.HTTPError as err:
                         estr = ''.join((str(err), '\n', 'Data not found'))
                         gdm.logger.info(estr)
-                        
+
             # Copy request info to tarball file with generated name in `fname`
             fname = os.path.join(temp_dir.name, inst_dict['tar_name'])
             fname = fname.format(year=yr, day=day)
