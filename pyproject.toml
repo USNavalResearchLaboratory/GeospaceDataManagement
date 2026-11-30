@@ -90,6 +90,7 @@ markers = [
   "all_inst",
   "download",
   "no_download",
+  "mock_download",
   "load_options",
   "new_tests",
   "first",
