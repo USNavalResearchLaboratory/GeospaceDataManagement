@@ -253,7 +253,7 @@ class TestInstruments(clslib.InstLibTests):
     # Tests specifically for the Space Weather instruments
     @pytest.mark.skipif(no_sw, reason="Space Weather test only")
     @pytest.mark.first
-    @pytest.mark.parametrize("inst_dict", instruments['mock_download'])
+    @pytest.mark.parametrize("inst_dict", instruments['download'])
     def test_loginfo_missing_file(self, inst_dict, caplog):
         """Test log for info about a missing file when using mock downloads.
 
