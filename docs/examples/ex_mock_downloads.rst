@@ -3,12 +3,13 @@
 Mock downloads
 ==============
 
-The space weather instruments all allow
-:py:class:`~GeospaceDataManagement._instrument.Instrument` downloads to
-"download" data from a local directory. This allows the user to have full
-control over the remote access, while still allowing
+The :py:class:`~GeospaceDataManagement._instrument.Instrument` downloads allow
+the user to "download" data from a local directory. This allows the user to have
+full control over the remote access, while still allowing
 :py:mod:`GeospaceDataManagement` to handle the data extraction and file
-handling.
+handling.  For Madrigal instruments, the expected file names are currently
+obtained from the remote server, so internet access is required.  However, the
+Space Weather instruments may be "downloaded" fully offline.
 
 When using the mock-download option, :py:mod:`GeospaceDataManagement` requires
 that you specify the local directory where you have stored the desired data

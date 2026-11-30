@@ -1230,7 +1230,8 @@ class Instrument(object):
         attributes include:
             directory_format, file_format, and multi_file_day
         test attributes include:
-            _test_download, _test_download_ci, _new_tests, and _password_req
+            _test_download, _test_download_ci, _new_tests, _password_req, and
+            _test_mock_download
 
         """
         # Declare the standard Instrument methods and attributes
@@ -1241,7 +1242,8 @@ class Instrument(object):
         inst_attrs = {'directory_format': None, 'file_format': None,
                       'multi_file_day': False}
         test_attrs = {'_test_download': True, '_test_download_ci': True,
-                      '_new_tests': True, '_password_req': False}
+                      '_new_tests': True, '_password_req': False,
+                      '_test_mock_download': False}
 
         # Set method defaults
         for mname in [mm for val in inst_methods.values() for mm in val]:
@@ -3179,7 +3181,7 @@ class Instrument(object):
         return
 
     def download(self, start=None, stop=None, date_array=None,
-                 **kwargs):
+                 mock_download_dir=None, **kwargs):
         """Download data for given Instrument object from start to stop.
 
         Parameters
@@ -3193,6 +3195,10 @@ class Instrument(object):
         date_array : list-like or NoneType
             Sequence of dates to download date for. Takes precedence over
             start and stop inputs (default=None)
+        mock_download_dir : str or NoneType
+            Local directory with downloaded files or None. If not None, will
+            process any files with the correct name and date as if they were
+            downloaded. (default=None)
         **kwargs : dict
             Dictionary of keywords that may be options for specific instruments.
             The keyword arguments 'user' and 'password' are expected for remote
@@ -3216,6 +3222,11 @@ class Instrument(object):
         pandas.DatetimeIndex
 
         """
+        # If a mock download directory was supplied, test to see it exists
+        if mock_download_dir is not None:
+            if not os.path.isdir(mock_download_dir):
+                raise IOError('file location is not a directory: {:}'.format(
+                    mock_download_dir))
 
         # Set frequency to daily.
         freq = 'D'

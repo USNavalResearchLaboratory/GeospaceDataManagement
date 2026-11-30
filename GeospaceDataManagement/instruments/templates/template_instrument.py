@@ -51,6 +51,8 @@ Examples
 """
 
 import datetime as dt
+import os
+import shutil
 import warnings
 
 import GeospaceDataManagement as gdm
@@ -97,9 +99,15 @@ _test_dates = {'': {'': dt.datetime(2019, 1, 1),
 # Set Testing flags
 # Dict structure should mirror _test_dates above
 
-# For instruments without download support, set _test_download to False
+# For instruments without remote download support, set _test_download to False
 # If not set, defaults to True
 _test_download = {'': {'': False, 'tag_string': True}}
+
+# For instruments with data provided in
+# GeospaceDataManagement/GeospaceDataManagement/tests/test_data for testing
+# mock downloads, set _test_mock_download to True. If not set defaults to False.
+# If remote downloads are not available, it is recommended to support this test.
+_test_mock_download = {'': {'': False, 'tag_string': True}}
 
 # For instruments using FTP for download, set `_test_download_ci` to False.
 # These tests will still download locally but be skipped on CI.
@@ -250,8 +258,8 @@ def list_files(tag='', inst_id='', data_path='', format_str=None):
 
 
 # Required function
-def download(date_array, tag, inst_id, data_path=None, user=None, password=None,
-             **kwargs):
+def download(date_array, tag, inst_id, data_path=None, mock_download_dir=None,
+             user=None, password=None, **kwargs):
     """Download `platform_name` data from the remote repository.
 
     This routine is called as needed by GeospaceDataManagement. It is not
@@ -270,6 +278,10 @@ def download(date_array, tag, inst_id, data_path=None, user=None, password=None,
         is provided by GeospaceDataManagement. (default='')
     data_path : str or NoneType
         Path to directory to download data to. (default=None)
+    mock_download_dir : str or NoneType
+        Local directory with downloaded files or None. If not None, will
+        process any files with the correct name and date as if they were
+        downloaded. (default=None)
     user : str or NoneType (OPTIONAL)
         User string input used for download. Provided by user and passed via
         GeospaceDataManagement. If an account is required for dowloads this
@@ -284,6 +296,21 @@ def download(date_array, tag, inst_id, data_path=None, user=None, password=None,
     """
 
     warnings.warn("If downloads aren't supported, a warning must be raised")
+
+    if mock_download_dir is not None:
+        # Have a local version of this is recommended
+        rfiles = list_remote_files(tag, inst_id, user=None, password=None)
+
+        for rfile in rfiles:
+            # If the files don't need to be processed, just copy. Otherwise
+            # perform the processing on the locally provided file to create the
+            # one saved by GeospaceDataManagement
+            orig_file = os.path.join(mock_download_dir, rfile)
+
+            # You can use a different or the same local file name
+            local_file = os.path.join(data_path, rfile)
+            shutil.copyfile(orig_file, local_file)
+
     return
 
 
