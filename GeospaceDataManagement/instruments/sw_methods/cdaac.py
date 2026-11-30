@@ -69,36 +69,53 @@ def download(date_array, tag, inst_id, supported_tags=None,
         yr, day = gdm.utils.time.getyrdoy(date)
         yrdoystr = '{year:04d}/{day:03d}'.format(year=yr, day=day)
 
-        # Try re-processed data (preferred). Construct a path string for the
-        # online file.
-        dwnld = ''.join(("https://data.cosmic.ucar.edu/",
-                         inst_dict['remote_dir'], inst_dict['tar_name']))
-        dwnld = dwnld.format(year=yr, day=day)
-        try:
-            # Make online connection.
-            with requests.get(dwnld) as req:
-                req.raise_for_status()
-        except requests.exceptions.HTTPError:
-            # If response is negative, try post-processed data. Construct
-            # a path string for the online file
-            if 'backup' in inst_dict.keys():
-                # If a backup exists, try alternate form
-                dwnld = dwnld.replace(inst_dict['backup'][0],
-                                      inst_dict['backup'][1])
-                try:
-                    # Make online connection
-                    with requests.get(dwnld) as req:
-                        req.raise_for_status()
-                except requests.exceptions.HTTPError as err:
-                    estr = ''.join((str(err), '\n', 'Data not found'))
-                    gdm.logger.info(estr)
+        if mock_download_dir is None:
+            # Try re-processed data (preferred). Construct a path string for the
+            # online file.
+            dwnld = ''.join(("https://data.cosmic.ucar.edu/",
+                             inst_dict['remote_dir'], inst_dict['tar_name']))
+            dwnld = dwnld.format(year=yr, day=day)
+            try:
+                # Make online connection.
+                with requests.get(dwnld) as req:
+                    req.raise_for_status()
+            except requests.exceptions.HTTPError:
+                # If response is negative, try post-processed data. Construct
+                # a path string for the online file
+                if 'backup' in inst_dict.keys():
+                    # If a backup exists, try alternate form
+                    dwnld = dwnld.replace(inst_dict['backup'][0],
+                                          inst_dict['backup'][1])
+                    try:
+                        # Make online connection
+                        with requests.get(dwnld) as req:
+                            req.raise_for_status()
+                    except requests.exceptions.HTTPError as err:
+                        estr = ''.join((str(err), '\n', 'Data not found'))
+                        gdm.logger.info(estr)
+                        
+            # Copy request info to tarball file with generated name in `fname`
+            fname = os.path.join(temp_dir.name, inst_dict['tar_name'])
+            fname = fname.format(year=yr, day=day)
+            with open(fname, "wb") as local_file:
+                local_file.write(req.content)
+                local_file.close()
+        else:
+            # Copy the zip file to the temporary directory
+            found_data = False
+            fname = os.path.join(temp_dir.name, inst_dict['tar_name'])
+            fname = fname.format(year=yr, day=day)
+            for zip_file in [inst_dict['tar_name'], inst_dict['backup']]:
+                remote_file = os.path.join(mock_download_dir, zip_file)
 
-        # Copy request info to tarball file with generated name in `fname`.
-        fname = os.path.join(temp_dir.name, inst_dict['tar_name'])
-        fname = fname.format(year=yr, day=day)
-        with open(fname, "wb") as local_file:
-            local_file.write(req.content)
-            local_file.close()
+                if os.path.isfile(remote_file):
+                    shutil.copyfile(remote_file, fname)
+                    found_data = True
+                    break
+
+            if not found_data:
+                gdm.logger.info('Tar file not found in directory: {:}'.format(
+                    mock_download_dir))
         try:
             # Uncompress files and remove tarball
             tar = tarfile.open(fname)

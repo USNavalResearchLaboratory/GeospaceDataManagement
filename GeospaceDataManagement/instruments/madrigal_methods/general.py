@@ -18,6 +18,7 @@ import gzip
 import numpy as np
 import os
 import pandas as pds
+import shutil
 import time
 import xarray as xr
 
@@ -933,8 +934,9 @@ def load(fnames, tag='', inst_id='', xarray_coords=None, top_key='top',
 
 
 def download(date_array, inst_code=None, kindat=None, data_path=None,
-             user=None, password=None, url="https://cedar.openmadrigal.org",
-             file_type='hdf5', retry=5, sleep_sec=10, **kwargs):
+             mock_download_dir=None, user=None, password=None,
+             url="https://cedar.openmadrigal.org", file_type='hdf5', retry=5,
+             sleep_sec=10, **kwargs):
     """Download data from Madrigal.
 
     Parameters
@@ -950,6 +952,10 @@ def download(date_array, inst_code=None, kindat=None, data_path=None,
         separate them with commas. (default=None)
     data_path : str
         Path to directory to download data to. (default=None)
+    mock_download_dir : str or NoneType
+        Local directory with downloaded files or None. If not None, will
+        process any files with the correct name and date as if they were
+        downloaded. (default=None)
     user : str
         User string input used for download. Provided by user and passed via
         GeospaceDataManagement. If an account is required for dowloads this
@@ -1038,21 +1044,32 @@ def download(date_array, inst_code=None, kindat=None, data_path=None,
             local_file = ".".join(split_file)
 
         if not os.path.isfile(local_file):
-            gdm.logger.info(''.join(('Downloading data for ', local_file)))
-            for iretry in range(retry):
-                try:
-                    web_data.downloadFile(mad_file.name, local_file, user,
-                                          password, "GeospaceDataManagement",
-                                          format=file_type)
-                    break
-                except ValueError:
-                    if iretry + 1 < retry:
-                        time.sleep(sleep_sec)
-                        gdm.logger.info('Retrying download ({:d}/{:d})'.format(
-                            iretry + 2, retry))
-                    else:
-                        gdm.logger.warning(''.join(('Download failed for ',
-                                                    local_file)))
+            if mock_download_dir is None:
+                gdm.logger.info(''.join(('Downloading data for ', local_file)))
+                for iretry in range(retry):
+                    try:
+                        web_data.downloadFile(mad_file.name, local_file, user,
+                                              password,
+                                              "GeospaceDataManagement",
+                                              format=file_type)
+                        break
+                    except ValueError:
+                        if iretry + 1 < retry:
+                            time.sleep(sleep_sec)
+                            gdm.logger.info(
+                                'Retrying download ({:d}/{:d})'.format(
+                                    iretry + 2, retry))
+                        else:
+                            gdm.logger.warning(''.join(('Download failed for ',
+                                                        local_file)))
+            else:
+                # Copy the file to the desired location
+                mad_file_name = os.path.join(mock_download_dir, mad_file.name)
+                if os.path.isfile(mad_file_name):
+                    shutil.copyfile(mad_file_name, local_file)
+                else:
+                    gdm.logger.warning(''.join(['Missing expected file: ',
+                                                mad_file_name]))
         else:
             estr = ''.join((local_file, ' already exists. Skipping.'))
             gdm.logger.info(estr)
@@ -1405,8 +1422,9 @@ def list_files(tag, inst_id, data_path, format_str=None,
 
     Returns
     -------
-    out : pds.Series
-        A pandas Series containing the verified available files
+    out : pds.Series or NoneType
+        A pandas Series containing the verified available files or None if
+        no files are found
 
     """
     # Initialize the transitional variables
@@ -1429,6 +1447,8 @@ def list_files(tag, inst_id, data_path, format_str=None,
     # Combine the file lists, ensuring the files are correctly ordered
     if len(out_series) == 1:
         out = out_series[0]
+    elif len(out_series) == 0:
+        out = None
     else:
         out = pds.concat(out_series).sort_index()
 
