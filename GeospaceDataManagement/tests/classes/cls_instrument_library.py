@@ -243,6 +243,7 @@ class InstLibTests(object):
             "names" : A list of all insrument modules by name.
             "download" : Instrument objects with full download support.
             "no_download" : Instrument objects without download support.
+            "mock_download" : Instrument objects wit mock download test support.
 
         """
 
@@ -288,6 +289,10 @@ class InstLibTests(object):
                 elif 'no_download' in mark_names:
                     mark = pytest.mark.parametrize("inst_dict",
                                                    instruments['no_download'])
+                    getattr(self, method).pytestmark.append(mark)
+                elif 'mock_download' in mark_names:
+                    mark = pytest.mark.parametrize("inst_dict",
+                                                   instruments['mock_download'])
                     getattr(self, method).pytestmark.append(mark)
 
         return instruments
