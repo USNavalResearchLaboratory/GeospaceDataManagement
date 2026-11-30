@@ -413,6 +413,7 @@ class InstLibTests(object):
         return
 
     @pytest.mark.first
+    @pytest.mark.download
     def test_error_bad_dir(self, inst_dict):
         """Test IOError is raised for a bad mock-download directory.
 
@@ -434,6 +435,7 @@ class InstLibTests(object):
         return
 
     @pytest.mark.first
+    @pytest.mark.download
     def test_loginfo_missing_file(self, inst_dict, caplog):
         """Test log for info about a missing file when using mock downloads.
 
