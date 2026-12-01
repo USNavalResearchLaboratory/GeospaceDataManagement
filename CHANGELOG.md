@@ -7,8 +7,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
 --------------------
 * ENH:
   - Added CDAAC instruments to the space_weather optional installation
-  - Added Madrigal instruments as an optional installation, as well as an option
-    to install all optional instruments
+  - Added Madrigal and NASA instruments as optional installations, as well as
+    an option to install all optional instruments
   - Added the ability to turn GFZ download certificate verification on and off
   - Added a warning if some of the requested download days were not retrieved
   - Added support for unexpanded user paths during file creation
