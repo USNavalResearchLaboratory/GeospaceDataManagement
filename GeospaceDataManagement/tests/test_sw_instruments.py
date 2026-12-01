@@ -24,14 +24,12 @@ import datetime as dt
 import logging
 import os
 import pytest
-import sys
 import tempfile
 
 # Import the instrument package and test classes
 import GeospaceDataManagement as gdm
 import GeospaceDataManagement.tests.classes.cls_instrument_library as clslib
 from GeospaceDataManagement.utils import generate_instrument_list
-from GeospaceDataManagement.utils import testing
 
 
 # Tell the standard tests which instruments to run each test on.
@@ -194,67 +192,6 @@ class TestSWInstrumentLogging(object):
 
         return
 
-
-@pytest.mark.skipif(no_sw, reason="Space Weather test only")
-class TestMockDownloads(object):
-    """Test mock download option for Instruments."""
-
-    def setup_method(self):
-        """Create a clean testing environment."""
-
-        # Use a temporary directory so that the user's setup is not altered.
-        # TODO(#974): Remove if/else when support for Python 3.9 is dropped.
-        if sys.version_info.minor >= 10:
-            self.tempdir = tempfile.TemporaryDirectory(
-                ignore_cleanup_errors=True)
-        else:
-            self.tempdir = tempfile.TemporaryDirectory()
-
-        self.saved_path = gdm.params['data_dirs']
-        gdm.params._set_data_dirs(path=self.tempdir.name, store=False)
-        self.dkwargs = {"mock_download_dir": self.tempdir.name}
-        return
-
-    def teardown_method(self):
-        """Clean up downloaded files and parameters from tests."""
-
-        gdm.params._set_data_dirs(self.saved_path, store=False)
-        # Remove the temporary directory. In Windows, this occasionally fails
-        # by raising a wide variety of different error messages. Python 3.10+
-        # can handle this, but lower Python versions cannot.
-        # TODO(#974): Remove try/except when support for Python 3.9 is dropped.
-        try:
-            self.tempdir.cleanup()
-        except Exception:
-            pass
-
-        del self.dkwargs, self.tempdir, self.saved_path
-        return
-
-    # TODO(#4): update 'download' key when possible
-    @pytest.mark.parametrize("inst_dict", sw_instruments['download'])
-    def test_error_bad_dir(self, inst_dict):
-        """Test IOError is raised for a bad mock-download directory.
-
-        Parameters
-        ----------
-        inst_dict : dict
-            Dictionary containing info to instantiate a specific instrument.
-            Set automatically from instruments['download'] when
-            `initialize_test_package` is run.
-
-        """
-        # Initalize the test instrument
-        test_inst, date = clslib.initialize_test_inst_and_date(inst_dict)
-
-        # Evaluate the error message for a bad directory name
-        self.dkwargs['mock_download_dir'] = "not/a\\directory.path"
-        testing.eval_bad_input(test_inst.download, IOError,
-                               'file location is not a directory',
-                               input_args=[date], input_kwargs=self.dkwargs)
-        return
-
-    # TODO(#4): update 'download' key when possible
     @pytest.mark.parametrize("inst_dict", sw_instruments['download'])
     def test_loginfo_missing_file(self, inst_dict, caplog):
         """Test log for info about a missing file when using mock downloads.
@@ -263,49 +200,34 @@ class TestMockDownloads(object):
         ----------
         inst_dict : dict
             Dictionary containing info to instantiate a specific instrument.
-            Set automatically from instruments['download'] when
-            `initialize_test_package` is run.
+            Set automatically when `initialize_test_package` is run.
+
+        Notes
+        -----
+        This logging message is not ubiquitous across all instruments, just
+        those in the Space Weather suite.
 
         """
+        # Set up the temporary directory
+        tempdir = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        saved_path = gdm.params['data_dirs']
+        gdm.params._set_data_dirs(path=tempdir.name, store=False)
+
         # Initalize the test instrument
+        dkwargs = {"mock_download_dir": tempdir.name}
         test_inst, date = clslib.initialize_test_inst_and_date(inst_dict)
 
         # Get the logging message
         with caplog.at_level(logging.INFO, logger='GeospaceDataManagement'):
-            test_inst.download(start=date, **self.dkwargs)
+            test_inst.download(start=date, **dkwargs)
 
         # Test the warning
         captured = caplog.text
         cap_text = "data may have been saved to an unexpected filename"
         assert captured.find(cap_text) > 0, "Unexpected text: {:}".format(
             captured)
-        return
 
-    # TODO(#4): update 'download' key when possible
-    @pytest.mark.parametrize("inst_dict", sw_instruments['download'])
-    def test_mock_download(self, inst_dict):
-        """Test gdm's ability to process files downloaded by a user.
-
-        Parameters
-        ----------
-        inst_dict : dict
-            Dictionary containing info to instantiate a specific instrument.
-            Set automatically from instruments['download'] when
-            `initialize_test_package` is run.
-
-        """
-        # Initalize the test instrument
-        test_inst, date = clslib.initialize_test_inst_and_date(inst_dict)
-
-        # Update the mock data directory
-        self.dkwargs['mock_download_dir'] = gdm.test_data_path
-
-        # Test the download
-        assert len(test_inst.files.files) == 0
-        test_inst.download(start=date, **self.dkwargs)
-        assert len(test_inst.files.files) > 0, "".join([
-            repr(test_inst.platform), " ", repr(test_inst.name), " ",
-            repr(test_inst.tag), " ", repr(test_inst.inst_id), " failed to ",
-            "download using date=", repr(date), ", mock_download_dir=",
-            self.dkwargs['mock_download_dir']])
+        # Clean up the temporary directory
+        gdm.params._set_data_dirs(saved_path, store=False)
+        tempdir.cleanup()
         return

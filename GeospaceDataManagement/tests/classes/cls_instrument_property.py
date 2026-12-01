@@ -724,7 +724,7 @@ class InstPropertyTests(object):
         assert war[0].category == UserWarning
         assert default_str in str(war[0].message)
 
-        # Make sure isntrument loaded as inst_module
+        # Make sure instrument loaded as inst_module
         assert tinst.inst_module == self.testInst.inst_module
 
         return

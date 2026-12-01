@@ -184,7 +184,7 @@ def download(date_array, data_path, local_file_prefix, local_date_fmt,
 
             if lisird_data_name in json_dict.keys():
                 raw_dict = json_dict[lisird_data_name]
-                data = pds.DataFrame.from_dict(raw_dict['samples'])
+                data = pds.DataFrame(raw_dict['samples'])
                 if data.empty:
                     gdm.logger.warning("no data for {:}".format(dl_date))
                 else:

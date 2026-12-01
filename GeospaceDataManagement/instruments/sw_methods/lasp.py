@@ -38,12 +38,6 @@ def prediction_downloads(name, tag, data_path, mock_download_dir=None):
         process any files with the correct name and date (following the local
         file prefix and date format) as if they were downloaded (default=None)
 
-    Raises
-    ------
-    IOError
-        If the data link has an unexpected format or an unknown mock download
-        directory is supplied.
-
     """
     times = list()
     data_dict = {name.lower(): []}
@@ -65,12 +59,6 @@ def prediction_downloads(name, tag, data_path, mock_download_dir=None):
         else:
             raw_txt = req.text
     else:
-        # If a mock download directory was supplied, test to see it exists
-        if mock_download_dir is not None:
-            if not os.path.isdir(mock_download_dir):
-                raise IOError('file location is not a directory: {:}'.format(
-                    mock_download_dir))
-
         # Get the data from the mock download directory
         url = os.path.join(mock_download_dir, fname)
         if os.path.isfile(url):

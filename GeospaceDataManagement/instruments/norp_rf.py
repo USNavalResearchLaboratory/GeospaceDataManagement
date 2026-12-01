@@ -52,6 +52,10 @@ inst_ids = {'': [tag for tag in tags.keys()]}
 
 _test_dates = {'': {'daily': dt.datetime(1951, 11, 1)}}
 
+# Set the trigger for testing mock downloads
+_test_mock_download = {inst_id: {tag: True for tag in tags.keys()}
+                       for inst_id in inst_ids.keys()}
+
 # ----------------------------------------------------------------------------
 # Instrument methods
 

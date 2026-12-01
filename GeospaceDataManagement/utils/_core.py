@@ -317,6 +317,8 @@ def generate_instrument_list(inst_loc, user_info=None, subset="all"):
         'load_options' - list of dicts containing load and download options
         'no_download' - list of dicts containing 'inst_module', 'tag', and
         'inst_id' for instruments without download routines
+        'mock_download' - list of dicts containing 'inst_module', 'tag', and
+        'inst_id' for instruments with data available for testing mock downloads
 
     Notes
     -----
@@ -336,6 +338,7 @@ def generate_instrument_list(inst_loc, user_info=None, subset="all"):
     instrument_download = []
     instrument_optional_load = []
     instrument_no_download = []
+    instrument_mock_download = []
     instrument_new_tests = []
 
     # Look through list of available instrument modules in the given location
@@ -352,31 +355,40 @@ def generate_instrument_list(inst_loc, user_info=None, subset="all"):
         else:
             # try to grab basic information about the module so we
             # can iterate over all of the options
-            try:
+            if hasattr(module, '_test_dates'):
                 info = module._test_dates
-            except AttributeError:
+            else:
                 # If a module does not have a test date, add it anyway for
                 # other tests.  This will be caught later by
                 # InstLibTests.test_instrument_test_dates
                 info = {}
                 info[''] = {'': dt.datetime(2009, 1, 1)}
                 module._test_dates = info
+
             for iid in info.keys():
                 for tag in info[iid].keys():
                     in_dict = {'inst_module': module, 'tag': tag,
                                'inst_id': iid}
+
                     # Add username and password info if needed
                     if user_info and inst_module in user_info:
                         in_dict['user_info'] = user_info[inst_module]
+
                     # Initialize instrument so that GeospaceDataManagement can
                     # generate skip flags where appropriate
                     inst = gdm.Instrument(inst_module=module, tag=tag,
                                           inst_id=iid, temporary_file_list=True)
+
+                    # Set the flag for mock-download testing
+                    if inst._test_mock_download:
+                        instrument_mock_download.append(in_dict.copy())
+
                     # Set flag to skip tests on a CI environment.
                     # To test CI config on a local system, change first
                     # condition to (os.environ.get('CI') is None).
                     ci_skip = ((os.environ.get('CI') == 'true')
                                and not inst._test_download_ci)
+
                     # Some instruments will be skipped in CI but run
                     # locally. Check for this flag.
                     if not ci_skip:
@@ -416,6 +428,7 @@ def generate_instrument_list(inst_loc, user_info=None, subset="all"):
               'download': instrument_download,
               'load_options': instrument_download + instrument_optional_load,
               'no_download': instrument_no_download,
+              'mock_download': instrument_mock_download,
               'new_tests': instrument_new_tests}
 
     return output

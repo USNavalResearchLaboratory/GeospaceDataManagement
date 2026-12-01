@@ -48,6 +48,7 @@ import datetime as dt
 from importlib import import_module
 import logging
 import numpy as np
+import os
 import tempfile
 import warnings
 
@@ -243,6 +244,7 @@ class InstLibTests(object):
             "names" : A list of all insrument modules by name.
             "download" : Instrument objects with full download support.
             "no_download" : Instrument objects without download support.
+            "mock_download" : Instrument objects wit mock download test support.
 
         """
 
@@ -288,6 +290,10 @@ class InstLibTests(object):
                 elif 'no_download' in mark_names:
                     mark = pytest.mark.parametrize("inst_dict",
                                                    instruments['no_download'])
+                    getattr(self, method).pytestmark.append(mark)
+                elif 'mock_download' in mark_names:
+                    mark = pytest.mark.parametrize("inst_dict",
+                                                   instruments['mock_download'])
                     getattr(self, method).pytestmark.append(mark)
 
         return instruments
@@ -384,6 +390,40 @@ class InstLibTests(object):
         return
 
     @pytest.mark.first
+    @pytest.mark.mock_download
+    def test_mock_download(self, inst_dict):
+        """Test gdm's ability to process files downloaded by a user.
+
+        Parameters
+        ----------
+        inst_dict : dict
+            Dictionary containing info to instantiate a specific instrument.
+            Set automatically from instruments['mock_download'] when
+            `initialize_test_package` is run.
+
+        """
+        # Initalize the test instrument
+        test_inst, date = initialize_test_inst_and_date(inst_dict)
+
+        # Update the mock data directory
+        dkwargs = {'mock_download_dir': gdm.test_data_path}
+
+        # Clean up any downloaded files
+        if len(test_inst.files.files) > 0:
+            with os.scandir(test_inst.files.data_path) as entries:
+                for entry in entries:
+                    os.remove(entry.path)
+
+        # Download the desired file
+        test_inst.download(start=date, **dkwargs)
+        assert len(test_inst.files.files) > 0, "".join([
+            repr(test_inst.platform), " ", repr(test_inst.name), " ",
+            repr(test_inst.tag), " ", repr(test_inst.inst_id), " failed to ",
+            "download using date=", repr(date), ", mock_download_dir=",
+            dkwargs['mock_download_dir']])
+        return
+
+    @pytest.mark.first
     @pytest.mark.download
     def test_download(self, inst_dict):
         """Test that instruments are downloadable.
@@ -410,6 +450,28 @@ class InstLibTests(object):
                                 stop=self.date + dt.timedelta(days=2),
                                 **dl_dict)
         assert len(self.test_inst.files.files) > 0
+        return
+
+    @pytest.mark.first
+    @pytest.mark.download
+    def test_error_bad_dir(self, inst_dict):
+        """Test IOError is raised for a bad mock-download directory.
+
+        Parameters
+        ----------
+        inst_dict : dict
+            Dictionary containing info to instantiate a specific instrument.
+            Set automatically when `initialize_test_package` is run.
+
+        """
+        # Initalize the test instrument
+        test_inst, date = initialize_test_inst_and_date(inst_dict)
+
+        # Evaluate the error message for a bad directory name
+        dkwargs = {'mock_download_dir': "not/a\\directory.path"}
+        testing.eval_bad_input(test_inst.download, IOError,
+                               'file location is not a directory',
+                               input_args=[date], input_kwargs=dkwargs)
         return
 
     @pytest.mark.second
@@ -629,7 +691,7 @@ class InstLibTests(object):
 
         return
 
-    # TODO(#1172): remove mark.new_tests at v3.3.0
+    # TODO(#2): remove mark.new_tests
     @pytest.mark.second
     @pytest.mark.load_options
     @pytest.mark.new_tests

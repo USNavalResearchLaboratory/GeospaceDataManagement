@@ -410,8 +410,8 @@ def list_remote_files(tag='', inst_id='', data_path='', format_str=None,
                       test_dates=test_dates)
 
 
-def download(date_array, tag, inst_id, data_path='', user=None,
-             password=None, test_download_kwarg=None):
+def download(date_array, tag, inst_id, data_path='', mock_download_dir=None,
+             user=None, password=None, test_download_kwarg=None):
     """Pass through when asked to download for a test instrument.
 
     Parameters
@@ -427,6 +427,10 @@ def download(date_array, tag, inst_id, data_path='', user=None,
         is provided by GeospaceDataManagement.
     data_path : str
         Path to directory to download data to. (default='')
+    mock_download_dir : str or NoneType
+        Local directory with downloaded files or None. If not None, will
+        process any files with the correct name and date as if they were
+        downloaded. (default=None)
     user : string or NoneType
         User string input used for download. Provided by user and passed via
         GeospaceDataManagement. If an account is required for downloads this
@@ -451,7 +455,6 @@ def download(date_array, tag, inst_id, data_path='', user=None,
     direct use by the end user.
 
     """
-
     # Support keyword testing
     gdm.logger.info(''.join(('test_download_kwarg = ',
                              str(test_download_kwarg))))

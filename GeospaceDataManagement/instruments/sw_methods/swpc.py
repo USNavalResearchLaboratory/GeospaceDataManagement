@@ -51,12 +51,6 @@ def daily_dsd_download(name, today, data_path, mock_download_dir=None):
         process any files with the correct name and date as if they were
         downloaded (default=None)
 
-    Raises
-    ------
-    IOError
-        If an unknown mock download directory is supplied or the desired file
-        is missing.
-
     Notes
     -----
     Note that the download path for the complementary Instrument will use
@@ -123,10 +117,6 @@ def old_indices_dsd_download(name, date_array, data_path, local_files, today,
         process any files with the correct name and date as if they were
         downloaded (default=None)
 
-    Raises
-    ------
-    IOError
-        If an unknown mock download directory is supplied.
 
     Notes
     -----
@@ -149,9 +139,6 @@ def old_indices_dsd_download(name, date_array, data_path, local_files, today,
         ftp = ftplib.FTP('ftp.swpc.noaa.gov')
         ftp.login()  # User anonymous, passwd anonymous
         ftp.cwd('/pub/indices/old_indices')
-    elif not os.path.isdir(mock_download_dir):
-        raise IOError('file location is not a directory: {:}'.format(
-            mock_download_dir))
 
     bad_fname = list()
 
@@ -413,12 +400,6 @@ def solar_geomag_predictions_download(name, date_array, data_path,
         process any files with the correct name and date as if they were
         downloaded (default=None)
 
-    Raises
-    ------
-    IOError
-        If an unknown mock download directory is supplied or the desired file
-        is missing.
-
     Notes
     -----
     Note that the download path for the complementary Instrument will use
@@ -589,12 +570,6 @@ def geomag_forecast_download(name, date_array, data_path,
         process any files with the correct name and date as if they were
         downloaded (default=None)
 
-    Raises
-    ------
-    IOError
-        If an unknown mock download directory is supplied or the desired file
-        is missing.
-
     Notes
     -----
     Note that the download path for the complementary Instrument will use
@@ -716,12 +691,6 @@ def kp_ap_recent_download(name, date_array, data_path, mock_download_dir=None):
         process any files with the correct name and date as if they were
         downloaded (default=None)
 
-    Raises
-    ------
-    IOError
-        If an unknown mock download directory is supplied or the desired file
-        is missing.
-
     Notes
     -----
     Note that the download path for the complementary Instrument will use
@@ -828,12 +797,6 @@ def recent_ap_f107_download(name, date_array, data_path,
         Local directory with downloaded files or None. If not None, will
         process any files with the correct name and date as if they were
         downloaded (default=None)
-
-    Raises
-    ------
-    IOError
-        If an unknown mock download directory is supplied or the desored file
-        is missing.
 
     Notes
     -----
