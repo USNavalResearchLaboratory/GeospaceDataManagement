@@ -11,9 +11,9 @@
 # DISTRIBUTION STATEMENT A: Approved for public release. Distribution is
 # unlimited.
 # ----------------------------------------------------------------------------
-"""Provides non-instrument specific routines for ACE data."""
+"""Provides non-instrument specific routines for NASA ACE data."""
 
-from GeospaceDataManagement.instruments.nasa)methods import cdaweb
+from GeospaceDataManagement.instruments.nasa_methods import cdaweb
 
 ackn_str = ' '.join(("Please acknowledge the NASA National Space Science Data",
                      "Center, the Space Physics Data Facility, and the ACE",
@@ -71,12 +71,7 @@ def load(fnames, tag='', inst_id='', **kwargs):
 
     """
     # Define more GeospaceDataManagement standard meta labels
-    meta_translation = {'CATDESC': 'desc', 'FILLVAL': 'fill_val',
-                        'LABLAXIS': 'plot_label', 'VALIDMAX': 'max_val',
-                        'VALIDMIN': 'min_val', 'VAR_NOTES': 'notes'}
     data = cdaweb.load(fnames, tag=tag, inst_id=inst_id,
-                       meta_translation=meta_translation,
-                       drop_dims=['dim_empty', 'dim0', 'unit_time'],
-                       use_cdflib=True)
+                       drop_dims=['dim_empty', 'dim0', 'unit_time'])
 
     return data

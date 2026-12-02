@@ -16,9 +16,9 @@
 import datetime as dt
 import numpy as np
 import os
-from packaging.version import Version as pack_ver
 import pandas as pds
 import requests
+import shutil
 import tempfile
 from time import sleep
 import xarray as xr
@@ -29,10 +29,59 @@ from cdasws import CdasWs
 from cdflib.xarray import cdf_to_xarray
 
 import GeospaceDataManagement as gdm
-from .instruments.methods import general
-from GeospaceDataManagement.utils import files as futils
-from GeospaceDataManagement.utils import io
-from GeospaceDataManagement.instruments.nasa_methods import CDF as libCDF
+from GeospaceDataManagement import utils
+
+
+def _get_file(remote_file, data_path, fname, temp_path=None, zip_method=None):
+    """Retrieve a file, unzipping if necessary.
+
+    Parameters
+    ----------
+    remote_file : file content
+        File content retireved via requests.
+    data_path : str
+        Path to the GeospaceDataManagement archival directory.
+    fname : str
+        Name of file on the remote server.
+    temp_path : str
+        Path to temporary directory. Must be specified if zip_method is True.
+        (Default=None)
+    zip_method : str
+        The method used to zip the file. Supports 'zip' and None.
+        If None, downloads files directly. (default=None)
+
+    Raises
+    ------
+    ValueError
+        If temp_path not specified with `zip_method`
+        An unknown value is supplied for `zip_method`
+
+    """
+
+    if zip_method:
+        # Use a temporary location.
+        if temp_path:
+            dl_fname = os.path.join(temp_path, fname)
+        else:
+            raise ValueError('Temp path needs to be set if unzipping')
+    else:
+        # Use the pysat data directory.
+        dl_fname = os.path.join(data_path, fname)
+
+    # Download the file to desired destination.
+    with open(dl_fname, 'wb') as open_f:
+        open_f.write(remote_file)
+
+    # Unzip and move the files from the temporary directory.
+    if zip_method == 'zip':
+        with zipfile.ZipFile(dl_fname, 'r') as open_zip:
+            open_zip.extractall(data_path)
+
+    elif zip_method is not None:
+        gdm.logger.warning('{:} is not a recognized zip method'.format(
+            zip_method))
+
+    return
 
 
 def try_inst_dict(inst_id, tag, supported_tags):
@@ -70,7 +119,7 @@ def try_inst_dict(inst_id, tag, supported_tags):
 
 
 def load(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
-         epoch_name='Epoch', drop_dims=None, var_translation=None,
+         epoch_name='time', drop_dims=None, var_translation=None,
          meta_processor=None, meta_translation=None, drop_meta_labels=None):
     """Load NASA CDAWeb CDF files.
 
@@ -92,7 +141,7 @@ def load(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
         array of integer or float values denoting time elapsed from an origin
         specified by `epoch_origin` with units specified by `epoch_unit`. This
         epoch variable will be converted to a `DatetimeIndex` for consistency
-        across pysat instruments.  (default='Epoch')
+        across pysat instruments.  (default='time')
     drop_dims : list or NoneType
         List of variable dimensions that should be dropped. Applied
         to data as loaded from the file. Used only from xarray Dataset.
@@ -130,20 +179,13 @@ def load(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
     """
     data = load_xarray(fnames, tag=tag, inst_id=inst_id, epoch_name=epoch_name,
                        drop_dims=drop_dims, var_translation=var_translation,
-                       file_cadence=file_cadence, meta_processor=meta_processor,
-                       meta_translation=meta_translation,
+                       file_cadence=file_cadence,
                        drop_meta_labels=drop_meta_labels)
     return data
 
 
-def load_xarray(fnames, tag='', inst_id='',
-                file_cadence=dt.timedelta(days=1),
-                labels={'units': ('Units', str), 'name': ('Long_Name', str),
-                        'notes': ('Var_Notes', str), 'desc': ('CatDesc', str),
-                        'min_val': ('ValidMin', (float, int, str)),
-                        'max_val': ('ValidMax', (float, int, str)),
-                        'fill_val': ('FillVal', (float, int, str))},
-                epoch_name='Epoch', drop_dims=None, var_translation=None,
+def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
+                epoch_name='time', drop_dims=None, var_translation=None,
                 meta_processor=None, meta_translation=None,
                 drop_meta_labels=None):
     """Load NASA CDAWeb CDF files into an xarray Dataset.
@@ -161,42 +203,21 @@ def load_xarray(fnames, tag='', inst_id='',
         contain longer periods of time.  This parameter allows the specification
         of regular file cadences greater than or equal to a day (e.g., weekly,
         monthly, or yearly). (default=dt.timedelta(days=1))
-    labels : dict
-        Dict where keys are the label attribute names and the values are tuples
-        that have the label values and value types in that order.
-        (default={'units': ('Units', str), 'name': ('Long_Name', str),
-        'notes': ('Var_Notes', str), 'desc': ('CatDesc', str),
-        'min_val': ('ValidMin', (float, int, str)),
-        'max_val': ('ValidMax', (float, int, str)),
-        'fill_val': ('FillVal', (float, int, str))})
     epoch_name : str
         Data key for epoch variable.  The epoch variable is expected to be an
         array of integer or float values denoting time elapsed from an origin
         specified by `epoch_origin` with units specified by `epoch_unit`. This
         epoch variable will be converted to a `DatetimeIndex` for consistency
-        across pysat instruments.  (default='Epoch')
+        across GeospaceDataMangement instruments.  (default='time')
     drop_dims : list or NoneType
         List of variable dimensions that should be dropped. Applied
         to data as loaded from the file. (default=None)
     var_translation : dict or NoneType
         Variables that should be renamed. Applied to data as loaded
-        from the file. Used only from xarray Dataset. (default=None)
-    meta_processor : function or NoneType
-        If not None, a dict containing all of the loaded metadata will be
-        passed to `meta_processor` which should return a filtered version
-        of the input dict. The returned dict is loaded into a pysat.Meta
-        instance and returned as `meta`. (default=None)
-    meta_translation : dict or NoneType
-        Translation table used to map metadata labels in the file to
-        those used by the returned `meta`. Keys are labels from file
-        and values are labels in `meta`. Redundant file labels may be
-        mapped to a single pysat label. If None, will use
-        `default_from_netcdf_translation_table`. This feature
-        is maintained for compatibility. To disable all translation,
-        input an empty dict. (default=None)
+        from the file. (default=None)
     drop_meta_labels : list or NoneType
         List of variable metadata labels that should be dropped. Applied
-        to metadata as loaded from the file. (default=None)
+        to meta data as loaded from the file. (default=None)
 
     Returns
     -------
@@ -213,10 +234,9 @@ def load_xarray(fnames, tag='', inst_id='',
 
         # support load routine
         # use the default CDAWeb method
-        load = functools.partial(cdw.load, pandas_format=False)
+        load = functools.partial(cdw.load, drop_meta_labels=['SI_CONVERSION'])
 
     """
-
     # Load data from any files provided
     if len(fnames) <= 0:
         return xr.Dataset()
@@ -249,62 +269,20 @@ def load_xarray(fnames, tag='', inst_id='',
         else:
             data = ldata[0]
 
-    all_vars = io.xarray_all_vars(data)
+    all_vars = utils.io.xarray_all_vars(data)
 
-    meta = pysat.Meta(labels=labels)
-
-    full_mdict = {}
-
-    if meta_translation is None:
-        # Assign default translation using `meta`
-        meta_translation = {}
-
-    # Drop metadata labels initialization
+    # Drop metadata labels as desired
     if drop_meta_labels is None:
         drop_meta_labels = []
     else:
-        drop_meta_labels = futils.listify(drop_meta_labels)
+        drop_meta_labels = utils.files.listify(drop_meta_labels)
 
-    for key in all_vars:
-        meta_dict = {}
-        for nc_key in data[key].attrs.keys():
-            meta_dict[nc_key] = data[key].attrs[nc_key]
-        full_mdict[key] = meta_dict
-        data[key].attrs = {}
+    for mkey in drop_meta_labels:
+        for vkey in all_vars:
+            if mkey in data[vkey].attrs.keys():
+                del data[vkey].attrs[mkey]
 
-    for data_attr in data.attrs.keys():
-        setattr(meta.header, data_attr, getattr(data, data_attr))
-
-    # Process the metadata. First, drop labels as requested.
-    for var in full_mdict:
-        for label in drop_meta_labels:
-            if label in full_mdict[var]:
-                full_mdict[var].pop(label)
-
-    # Second, remove some items pysat added for netcdf compatibility
-    filt_mdict = io.remove_netcdf4_standards_from_meta(full_mdict, epoch_name,
-                                                       meta.labels)
-
-    # Translate labels from file to pysat compatible labels using
-    # `meta_translation`
-    filt_mdict = io.apply_table_translation_from_file(meta_translation,
-                                                      filt_mdict)
-
-    # Next, allow processing by developers so they can deal with
-    # issues with specific files
-    if meta_processor is not None:
-        filt_mdict = meta_processor(filt_mdict)
-
-    # Meta cannot take array data, if present save it as seperate meta data
-    # labels
-    filt_mdict = io.meta_array_expander(filt_mdict)
-
-    # Assign filtered metadata to pysat.Meta instance
-    for key in filt_mdict:
-        meta[key] = filt_mdict[key]
-
-    # Convert output epoch name to 'time' for pysat consistency
-    # This needs to be done last so that meta is updated properly
+    # Convert output epoch name to 'time' for consistency
     if epoch_name != 'time':
         if 'time' not in all_vars:
             if epoch_name in data.dims:
@@ -313,7 +291,7 @@ def load_xarray(fnames, tag='', inst_id='',
                 data = data.rename({epoch_name: 'time'})
                 wstr = ''.join(['Epoch label: "', epoch_name, '"',
                                 ' is not a dimension.'])
-                pysat.logger.warning(wstr)
+                gdm.logger.warning(wstr)
             else:
                 estr = ''.join(['Epoch label: "', epoch_name, '"',
                                 ' not found in loaded data, ',
@@ -321,9 +299,6 @@ def load_xarray(fnames, tag='', inst_id='',
                 raise ValueError(estr)
 
         epoch_name = 'time'
-
-    # Remove attributes from the data object
-    data.attrs = {}
 
     return data
 
@@ -369,7 +344,7 @@ def download(date_array, data_path, tag='', inst_id='', mock_download_dir=None,
                                      supported_tags=supported_tags)
 
     """
-    # Get information about remote data product location
+    # Ensure the combination of Instrument information is valid
     inst_dict = try_inst_dict(inst_id, tag, supported_tags)
 
     # Naming scheme for files on the CDAWeb server
@@ -408,7 +383,7 @@ def download(date_array, data_path, tag='', inst_id='', mock_download_dir=None,
                                                      hour=dl_date.hour,
                                                      min=dl_date.minute,
                                                      sec=dl_date.second)
-            
+
         if mock_download_dir is None:
             remote_path = '/'.join((remote_url.strip('/'),
                                     formatted_remote_dir.strip('/'), fname))
@@ -439,12 +414,18 @@ def download(date_array, data_path, tag='', inst_id='', mock_download_dir=None,
             sleep(0.2)
         else:
             remote_file = os.path.join(mock_download_dir, fname)
-            if zip_method is None:
-                local_file = HERE
-            else:
-                local_file = os.path.join(temp_dir.name, fname)
+            local_file = os.path.join(
+                temp_dir.name if zip_method is None else data_path, fname)
+
             if os.path.isfile(remote_file):
                 shutil.copyfile(remote_file, local_file)
+
+                if zip_method == 'zip':
+                    with zipfile.ZipFile(local_file, 'r') as open_zip:
+                        open_zip.extractall(data_path)
+                elif zip_method is not None:
+                    gdm.logger.warning(
+                        '{:} is not a recognized zip method'.format(zip_method))
             else:
                 gdm.logger.info(''.join([
                     "Data not downloaded for ", dl_date.strftime('%d %B %Y'),
@@ -459,57 +440,8 @@ def download(date_array, data_path, tag='', inst_id='', mock_download_dir=None,
     return
 
 
-def _get_file(remote_file, data_path, fname, temp_path=None, zip_method=None):
-    """Retrieve a file, unzipping if necessary.
-
-    Parameters
-    ----------
-    remote_file : file content
-        File content retireved via requests.
-    data_path : str
-        Path to pysat archival directory.
-    fname : str
-        Name of file on the remote server.
-    temp_path : str
-        Path to temporary directory. Must be specified if zip_method is True.
-        (Default=None)
-    zip_method : str
-        The method used to zip the file. Supports 'zip' and None.
-        If None, downloads files directly. (default=None)
-
-    Raises
-    ------
-    ValueError if temp_path not specified for zip_method
-
-    """
-
-    if zip_method:
-        # Use a temporary location.
-        if temp_path:
-            dl_fname = os.path.join(temp_path, fname)
-        else:
-            raise ValueError('Temp path needs to be set if unzipping')
-    else:
-        # Use the pysat data directory.
-        dl_fname = os.path.join(data_path, fname)
-
-    # Download the file to desired destination.
-    with open(dl_fname, 'wb') as open_f:
-        open_f.write(remote_file)
-
-    # Unzip and move the files from the temporary directory.
-    if zip_method == 'zip':
-        with zipfile.ZipFile(dl_fname, 'r') as open_zip:
-            open_zip.extractall(data_path)
-
-    elif zip_method is not None:
-        logger.warning('{:} is not a recognized zip method'.format(zip_method))
-
-    return
-
-
 def cdas_download(date_array, data_path, tag='', inst_id='',
-                  supported_tags=None):
+                  mock_download_dir=None, supported_tags=None):
     """Download NASA CDAWeb CDF data using cdasws.
 
     This routine is intended to be used by pysat instrument modules supporting
@@ -525,14 +457,17 @@ def cdas_download(date_array, data_path, tag='', inst_id='',
         Data product tag (default='')
     inst_id : str
         Instrument ID (default='')
+    mock_download_dir : str or NoneType
+        Directory where files have already been dowloaded or None to obtain
+        from `remove_url` (default=None)
     supported_tags : dict
         dict of dicts. Keys are supported tag names for download. Value is
         a dict with 'remote_dir', 'fname'. Inteded to be pre-set with
         functools.partial then assigned to new instrument code.
         (default=None)
 
-    Note
-    ----
+    Notes
+    -----
     Supported tags for this function use the cdaweb dataset naming convention.
     You can find the data set names on CDAWeb or you can use cdasws.
 
@@ -570,7 +505,7 @@ def cdas_download(date_array, data_path, tag='', inst_id='',
                                      supported_tags=download_tags)
 
     """
-
+    # Get the list of remote files
     start = date_array[0]
     stop = date_array[-1]
     remote_files = cdas_list_remote_files(tag=tag, inst_id=inst_id,
@@ -578,29 +513,43 @@ def cdas_download(date_array, data_path, tag='', inst_id='',
                                           supported_tags=supported_tags,
                                           series_out=False)
 
-    for file in remote_files:
-
-        fname = file.split('/')[-1]
+    # Cycle through the list of desired remote files
+    for rfile in remote_files:
+        # Construct the local filename
+        fname = rfile.split('/')[-1]
         saved_local_fname = os.path.join(data_path, fname)
 
-        # Perform download
-        logger.info(' '.join(('Attempting to download file: ',
-                              file)))
-        try:
-            with requests.get(file) as req:
-                if req.status_code != 404:
-                    with open(saved_local_fname, 'wb') as open_f:
-                        open_f.write(req.content)
-                    logger.info('Successfully downloaded {:}.'.format(
-                        saved_local_fname))
-                else:
-                    logger.info(' '.join(('File: "', file,
-                                          '" is not available')))
-        except requests.exceptions.RequestException as exception:
-            logger.info(' '.join((str(exception), '- File: "', file,
-                                  '" Is not available')))
-        # Pause to avoid excessive pings to server
-        sleep(0.2)
+        if mock_download_dir is None:
+            # Perform download
+            gdm.logger.info(' '.join(('Attempting to download file: ',
+                                      rfile)))
+            try:
+                with requests.get(rfile) as req:
+                    if req.status_code != 404:
+                        with open(saved_local_fname, 'wb') as open_f:
+                            open_f.write(req.content)
+                        gdm.logger.info('Successfully downloaded {:}.'.format(
+                            saved_local_fname))
+                    else:
+                        gdm.logger.info(' '.join(('File: "', rfile,
+                                                  '" is not available')))
+            except requests.exceptions.RequestException as exception:
+                gdm.logger.info(' '.join((str(exception), '- File: "', rfile,
+                                          '" Is not available')))
+            # Pause to avoid excessive pings to server
+            sleep(0.2)
+        else:
+            remote_file = os.path.join(mock_download_dir, fname)
+
+            if os.path.isfile(remote_file):
+                shutil.copyfile(remote_file, saved_local_fname)
+            else:
+                gdm.logger.info(''.join([
+                    "Data not downloaded, date may be out of range for the ",
+                    "database or data may have been saved to an unexpected ",
+                    "filename check the URL: ", rfile, "or directory: ",
+                    mock_download_dir]))
+
     return
 
 
@@ -608,10 +557,7 @@ def list_remote_files(tag='', inst_id='', start=None, stop=None,
                       remote_url='https://cdaweb.gsfc.nasa.gov',
                       supported_tags=None, two_digit_year_break=None,
                       delimiter=None):
-    """Return a Pandas Series of every file for chosen remote data.
-
-    This routine is intended to be used by pysat instrument modules supporting
-    a particular NASA CDAWeb dataset.
+    """Retrieve the names of every file for chosen remote data set.
 
     Parameters
     ----------
@@ -621,33 +567,34 @@ def list_remote_files(tag='', inst_id='', start=None, stop=None,
         Instrument ID (default='')
     start : dt.datetime or NoneType
         Starting time for file list. A None value will start with the first
-        file found.
-        (default=None)
+        file found. (default=None)
     stop : dt.datetime or NoneType
         Ending time for the file list.  A None value will stop with the last
-        file found.
-        (default=None)
+        file found. (default=None)
     remote_url : str
         Remote site to download data from
         (default='https://cdaweb.gsfc.nasa.gov')
     supported_tags : dict
         dict of dicts. Keys are supported tag names for download. Value is
-        a dict with 'remote_dir', 'fname'. Inteded to be
-        pre-set with functools.partial then assigned to new instrument code.
-        (default=None)
+        a dict with 'remote_dir', 'fname'. Inteded to be pre-set with
+        `functools.partial` then assigned to new instrument code. (default=None)
     two_digit_year_break : int or NoneType
-        If filenames only store two digits for the year, then
-        '1900' will be added for years >= two_digit_year_break
-        and '2000' will be added for years < two_digit_year_break.
-        (default=None)
+        If filenames only store two digits for the year, then '1900' will be
+        added for years >= two_digit_year_break and '2000' will be added for
+        years < two_digit_year_break. (default=None)
     delimiter : str or NoneType
         If filename is delimited, then provide delimiter alone e.g. '_'
         (default=None)
 
     Returns
     -------
-    pysat.Files.from_os : (pysat._files.Files)
+    stored_list : GeospaceDataManagement.Files.from_os
         A class containing the verified available files
+
+    Notes
+    -----
+    This routine is intended to be used by instrument modules supporting
+    a particular NASA CDAWeb dataset.
 
     Examples
     --------
@@ -666,7 +613,7 @@ def list_remote_files(tag='', inst_id='', start=None, stop=None,
                               supported_tags=supported_tags)
 
     """
-
+    # Ensure the provided combination of tags are correct
     inst_dict = try_inst_dict(inst_id, tag, supported_tags)
 
     # Naming scheme for files on the CDAWeb server
@@ -678,13 +625,14 @@ def list_remote_files(tag='', inst_id='', start=None, stop=None,
 
     # Parse the path to find the number of levels to search
     format_dir = dir_split[0]
-    search_dir = futils.construct_searchstring_from_format(format_dir)
+    search_dir = utils.files.construct_searchstring_from_format(format_dir)
     n_layers = len(search_dir['keys'])
 
     # Only keep file portion of format
     format_str = dir_split[-1]
+
     # Generate list of targets to identify files
-    search_dict = futils.construct_searchstring_from_format(format_str)
+    search_dict = utils.files.construct_searchstring_from_format(format_str)
     targets = [x.strip('?') for x in search_dict['string_blocks'] if len(x) > 0]
 
     # Remove any additional '?' characters that the user may have supplied
@@ -714,15 +662,9 @@ def list_remote_files(tag='', inst_id='', start=None, stop=None,
         if 'year' in search_dir['keys']:
             url_list = []
             if 'month' in search_dir['keys']:
-                # TODO(#242): remove if/else once support for older pandas is
-                # dropped.
-                if pack_ver(pds.__version__) >= pack_ver('2.2.0'):
-                    freq_key = 'ME'
-                else:
-                    freq_key = 'M'
                 search_times = pds.date_range(start,
                                               stop + pds.DateOffset(months=1),
-                                              freq=freq_key)
+                                              freq='ME')
                 for time in search_times:
                     subdir = format_dir.format(year=time.year, month=time.month)
                     url_list.append('/'.join((remote_url, subdir)))
@@ -732,16 +674,9 @@ def list_remote_files(tag='', inst_id='', start=None, stop=None,
                                                   + pds.DateOffset(days=1),
                                                   freq='D')
                 else:
-
-                    # TODO(#242): remove if/else once support for older pandas
-                    # is dropped.
-                    if pack_ver(pds.__version__) >= pack_ver('2.2.0'):
-                        freq_key = 'YE'
-                    else:
-                        freq_key = 'Y'
                     search_times = pds.date_range(start, stop
                                                   + pds.DateOffset(years=1),
-                                                  freq=freq_key)
+                                                  freq='YE')
                 for time in search_times:
                     doy = int(time.strftime('%j'))
                     subdir = format_dir.format(year=time.year, day=doy)
@@ -767,18 +702,20 @@ def list_remote_files(tag='', inst_id='', start=None, stop=None,
                             if add_file:
                                 full_files.append(link['href'])
     except requests.exceptions.ConnectionError as merr:
-        raise type(merr)(' '.join((str(merr), 'pysat -> Request potentially',
-                                   'exceeds the server limit. Please try',
-                                   'again using a smaller data range.')))
+        raise type(merr)(''.join((str(merr), ' GeospaceDataManagement -> ',
+                                  'Request potentially exceeds the server ',
+                                  'limit. Please try again using a smaller ',
+                                  'data range.')))
 
     # Parse remote filenames to get date information
     if delimiter is None:
-        stored = futils.parse_fixed_width_filenames(full_files, format_str)
+        stored = utils.files.parse_fixed_width_filenames(full_files, format_str)
     else:
-        stored = futils.parse_delimited_filenames(full_files, format_str,
-                                                  delimiter)
+        stored = utils.files.parse_delimited_filenames(full_files, format_str,
+                                                       delimiter)
     # Process the parsed filenames and return a properly formatted Series
-    stored_list = futils.process_parsed_filenames(stored, two_digit_year_break)
+    stored_list = utils.files.process_parsed_filenames(stored,
+                                                       two_digit_year_break)
 
     # Downselect to user-specified dates, if needed
     if start is not None:
@@ -855,8 +792,8 @@ def cdas_list_remote_files(tag='', inst_id='', start=None, stop=None,
         stop = start + dt.timedelta(days=1)
 
     # Ensure that valid date types are used.
-    start = pysat.utils.time.filter_datetime_input(start)
-    stop = pysat.utils.time.filter_datetime_input(stop)
+    start = utils.time.filter_datetime_input(start)
+    stop = utils.time.filter_datetime_input(stop)
 
     # cdasws needs a time for the stop date.
     stop += dt.timedelta(seconds=86399)
