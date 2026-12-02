@@ -13,14 +13,12 @@
 """Methods for NASA instruments."""
 
 try:
-    from GeospaceDataManagement.instruments.nasa_methods._cdf import CDF  # noqa F401
     from GeospaceDataManagement.instruments.nasa_methods import cdaweb  # noqa F401
     from GeospaceDataManagement.instruments.nasa_methods import cnofs  # noqa F401
     from GeospaceDataManagement.instruments.nasa_methods import de2  # noqa F401
     from GeospaceDataManagement.instruments.nasa_methods import dmsp  # noqa F401
     from GeospaceDataManagement.instruments.nasa_methods import formosat  # noqa F401
     from GeospaceDataManagement.instruments.nasa_methods import general  # noqa F401
-    from GeospaceDataManagement.instruments.nasa_methods import gps  # noqa F401
     from GeospaceDataManagement.instruments.nasa_methods import icon  # noqa F401
     from GeospaceDataManagement.instruments.nasa_methods import iss  # noqa F401
     from GeospaceDataManagement.instruments.nasa_methods import jhuapl  # noqa F401
