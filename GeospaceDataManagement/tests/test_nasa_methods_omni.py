@@ -13,7 +13,6 @@
 # ----------------------------------------------------------------------------
 """Unit tests for NASA OMNI HRO special functions."""
 
-import datetime as dt
 import logging
 import numpy as np
 import pandas as pds

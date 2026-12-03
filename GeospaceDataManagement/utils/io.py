@@ -21,7 +21,6 @@ import xarray as xr
 import GeospaceDataManagement as gdm
 from GeospaceDataManagement.utils import meta
 from GeospaceDataManagement.utils import xarray_all_vars
-from GeospaceDataManagement.utils import xarray_vars_no_time
 
 
 def load_netcdf(fnames, file_format='NETCDF4', epoch_name='time',

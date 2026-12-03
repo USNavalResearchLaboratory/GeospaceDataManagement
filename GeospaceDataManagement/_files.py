@@ -14,7 +14,6 @@
 
 import copy
 import datetime as dt
-from functools import partial
 import numpy as np
 import os
 import weakref
