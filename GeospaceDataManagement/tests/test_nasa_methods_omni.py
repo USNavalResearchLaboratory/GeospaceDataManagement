@@ -37,13 +37,9 @@ class TestOMNICustom(object):
 
         # Load a test instrument
         self.test_inst = gdm.Instrument('gdm', 'testing', tag='',
-                                        num_samples=12, clean_level='clean')
+                                        num_samples=12, clean_level='clean',
+                                        time_freq='1min')
         self.test_inst.load(2009, 1)
-
-        # Recast time in minutes rather than seconds
-        self.test_inst.data[self.test_inst.index.name] = pds.Series(
-            [t + dt.timedelta(seconds=(60 - i)) + dt.timedelta(minutes=i)
-             for i, t in enumerate(self.test_inst.index)])
 
         # Add IMF data
         self.test_inst['BX_GSM'] = pds.Series([3.17384966, 5.98685138,
@@ -131,7 +127,7 @@ class TestOMNICustom(object):
                            0.221267, np.nan])
 
         # Test the difference
-        test_diff = abs(byz_cv - self.test_inst['BYZ_CV'])
+        test_diff = abs(byz_cv - self.test_inst['BYZ_CV'].values)
 
         assert test_diff[np.isnan(test_diff)].shape[0] == 2
         assert np.all(test_diff[~np.isnan(test_diff)] < 1.0e-6)
