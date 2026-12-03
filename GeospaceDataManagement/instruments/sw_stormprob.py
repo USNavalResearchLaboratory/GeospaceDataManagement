@@ -174,15 +174,6 @@ def download(date_array, tag, inst_id, data_path, mock_download_dir=None):
         process any files with the correct name and date as if they were
         downloaded. (default=None)
 
-    Raises
-    ------
-    IOError
-        If an unknown mock download directory is supplied.
-
-    Notes
-    -----
-    Called by GeospaceDataManagement. Not intended for direct use by user.
-
     Warnings
     --------
     Only able to download current recent data, not archived forecasts.
