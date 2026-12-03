@@ -1,5 +1,4 @@
 #!/usr/bin/env python
-#
 # Full license can be found in License.md
 # Full author list can be found in CITATION.cff
 #

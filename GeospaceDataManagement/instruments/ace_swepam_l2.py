@@ -77,8 +77,6 @@ clean = nasa_gen.clean
 
 # ----------------------------------------------------------------------------
 # Instrument functions
-#
-# Use the default CDAWeb and pysat methods
 
 # Set the list_files routine
 strid = {'64sec': {'base': 'h0'},
