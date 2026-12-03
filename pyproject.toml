@@ -8,7 +8,8 @@ version = "0.0.2"
 description = "Supports scientific data management for geospace products"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {file = "LICENSE"}
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [
     {name = "Angeline G. Burrell", email = "angeline.g.burrell.civ@us.navy.mil"},
 ]
@@ -18,7 +19,6 @@ classifiers = [
   "Topic :: Scientific/Engineering :: Astronomy",
   "Topic :: Scientific/Engineering :: Physics",
   "Topic :: Scientific/Engineering :: Atmospheric Science",
-  "License :: OSI Approved :: MIT License",
   "Natural Language :: English",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
@@ -40,16 +40,15 @@ keywords = [
   "space physics"
 ]
 dependencies = [
-  "bottleneck",
   "dask >= 2022.12.1",
-  "netCDF4 >= 1.6",
-  "numpy >= 2.0",
+  "netCDF4 >= 1.7.4",
+  "numpy >= 1.26",
   "pandas >= 2.2.0",
   "portalocker >= 2.0",
   "pytest >= 7.3.2",
-  "scipy >= 1.10",
+  "scipy >= 1.13",
   "toolz >= 0.12.0",
-  "xarray >= 2022.12.0"
+  "xarray[accel,io] >= 2025.10.1"
 ]
 
 [project.optional-dependencies]
