@@ -65,7 +65,7 @@ def _get_file(remote_file, data_path, fname, temp_path=None, zip_method=None):
         else:
             raise ValueError('Temp path needs to be set if unzipping')
     else:
-        # Use the pysat data directory.
+        # Use the GeospaceDataManagement data directory.
         dl_fname = os.path.join(data_path, fname)
 
     # Download the file to desired destination.
@@ -132,16 +132,16 @@ def load(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
     inst_id : str
         Instrument ID (default='')
     file_cadence : dt.timedelta or pds.DateOffset
-        pysat assumes a daily file cadence, but some instrument data files
-        contain longer periods of time.  This parameter allows the specification
-        of regular file cadences greater than or equal to a day (e.g., weekly,
-        monthly, or yearly). (default=dt.timedelta(days=1))
+        GeospaceDataManagement assumes a daily file cadence, but some instrument
+        data files contain longer periods of time.  This parameter allows the
+        specification of regular file cadences greater than or equal to a day
+        (e.g., weekly, monthly, or yearly). (default=dt.timedelta(days=1))
     epoch_name : str or NoneType
         Data key for epoch variable.  The epoch variable is expected to be an
         array of integer or float values denoting time elapsed from an origin
         specified by `epoch_origin` with units specified by `epoch_unit`. This
         epoch variable will be converted to a `DatetimeIndex` for consistency
-        across pysat instruments.  (default='time')
+        across different instruments.  (default='time')
     drop_dims : list or NoneType
         List of variable dimensions that should be dropped. Applied
         to data as loaded from the file. Used only from xarray Dataset.
@@ -185,10 +185,10 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
     inst_id : str
         Instrument ID (default='')
     file_cadence : dt.timedelta or pds.DateOffset
-        pysat assumes a daily file cadence, but some instrument data files
-        contain longer periods of time.  This parameter allows the specification
-        of regular file cadences greater than or equal to a day (e.g., weekly,
-        monthly, or yearly). (default=dt.timedelta(days=1))
+        GeospaceDataManagement assumes a daily file cadence, but some instrument
+        data files contain longer periods of time.  This parameter allows the
+        specification of regular file cadences greater than or equal to a day
+        (e.g., weekly, monthly, or yearly). (default=dt.timedelta(days=1))
     epoch_name : str
         Data key for epoch variable.  The epoch variable is expected to be an
         array of integer or float values denoting time elapsed from an origin
@@ -228,9 +228,9 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
         gdm.logger.info("No filenames provided")
         return xr.Dataset()
     else:
-        # Using cdflib wrapper to load the CDF and format data and
-        # metadata for pysat using some assumptions. Depending upon your needs
-        # the resulting pandas DataFrame may need modification.
+        # Using cdflib wrapper to load the CDF and format data and meta data for
+        # GeospaceDataManagement using some assumptions. Depending upon your
+        # needs the resulting pandas DataFrame may need modification.
         ldata = []
 
         # Find unique files for monthly / yearly cadence.
@@ -304,7 +304,7 @@ def download(date_array, data_path, tag='', inst_id='', mock_download_dir=None,
     Parameters
     ----------
     date_array : array-like
-        Array of datetimes to download data for. Provided by pysat.
+        Array of datetimes to download data for.
     data_path : str
         Path to data directory.
     tag : str
@@ -438,13 +438,10 @@ def cdas_download(date_array, data_path, tag='', inst_id='',
                   mock_download_dir=None, supported_tags=None):
     """Download NASA CDAWeb CDF data using cdasws.
 
-    This routine is intended to be used by pysat instrument modules supporting
-    a particular NASA CDAWeb dataset.
-
     Parameters
     ----------
     date_array : array-like
-        Array of datetimes to download data for. Provided by pysat.
+        Array of datetimes to download data for.
     data_path : str
         Path to data directory.
     tag : str
@@ -465,8 +462,21 @@ def cdas_download(date_array, data_path, tag='', inst_id='',
     Supported tags for this function use the cdaweb dataset naming convention.
     You can find the data set names on CDAWeb or you can use cdasws.
 
-    Starting from scratch using cdasws
+    Alternatively, you can visit https://cdaweb.gsfc.nasa.gov/. Select the
+    observatory you want from the list and press submit. The following page will
+    have a list of the data sets.  The bolded names are in the format that
+    cdasws uses.
+
+    Examples
+    --------
     ::
+        # Download support added to cnofs_vefi.py using code below
+        download_tags = {'': {'dc_b': 'CNOFS_VEFI_BFIELD_1SEC'}}
+        download = functools.partial(cdw.cdas_download,
+                                     supported_tags=download_tags)
+
+        # -----------------------------
+        # To find datasets using CdasWs
         from cdasws import CdasWs
         cdas = CdasWs()
 
@@ -483,20 +493,6 @@ def cdas_download(date_array, data_path, tag='', inst_id='',
         # You can also list all of the datasets for an observatory.
         cdas.get_datasets(observatory=‘observatory_name’)
 
-    Alternatively
-    ::
-        Visit https://cdaweb.gsfc.nasa.gov/
-        Select the observatory you want from the list and press submit.
-        The following page will have a list of the data sets.
-        The bolded names are in the format that cdasws uses.
-
-    Examples
-    --------
-    ::
-        # Download support added to cnofs_vefi.py using code below
-        download_tags = {'': {'dc_b': 'CNOFS_VEFI_BFIELD_1SEC'}}
-        download = functools.partial(cdw.cdas_download,
-                                     supported_tags=download_tags)
 
     """
     # Get the list of remote files
@@ -726,9 +722,6 @@ def cdas_list_remote_files(tag='', inst_id='', start=None, stop=None,
                            supported_tags=None, series_out=True):
     """Return a list of every file for chosen remote data.
 
-    This routine is intended to be used by pysat instrument modules supporting
-    a particular NASA CDAWeb dataset.
-
     Parameters
     ----------
     tag : str
@@ -737,28 +730,25 @@ def cdas_list_remote_files(tag='', inst_id='', start=None, stop=None,
         Instrument ID (default='')
     start : dt.datetime or NoneType
         Starting time for file list. A None value will start with the first
-        file found.
-        (default=None)
+        file found. (default=None)
     stop : dt.datetime or NoneType
         Ending time for the file list.  A None value will stop with the last
-        file found.
-        (default=None)
+        file found.(default=None)
     supported_tags : dict
         dict of dicts. Keys are supported tag names for download. Value is
-        a dict with 'remote_dir', 'fname'. Inteded to be
-        pre-set with functools.partial then assigned to new instrument code.
-        (default=None)
+        a dict with 'remote_dir', 'fname'. Inteded to be pre-set with
+        `functools.partial` then assigned to new instrument code. (default=None)
     series_out : bool
         boolean to determine output type. True for pandas series of file names,
-        and False for a list of the full web address.
+        and False for a list of the full web address. (default=True)
 
     Returns
     -------
     file_list : list
         A list containing the verified available files
 
-    Note
-    ----
+    Notes
+    -----
     Supported tags for this function use the cdaweb dataset naming convention.
     You can find the dataset names on cdaweb or you can use cdasws.
 

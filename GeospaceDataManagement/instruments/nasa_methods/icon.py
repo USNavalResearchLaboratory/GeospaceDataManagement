@@ -144,7 +144,7 @@ def remove_preamble(inst):
     """Remove preambles in variable names.
 
     Parameters
-    -----------
+    ----------
     inst : GeospaceDataManagement.Instrument
         ICON FUV or MIGHTI Instrument class object
 
