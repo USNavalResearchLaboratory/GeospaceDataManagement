@@ -20,7 +20,7 @@ jobs:
       matrix:
         os: ["ubuntu-latest", "windows-latest", "macos-latest"]
         python-version: ["3.14"]
-        options: ["standard", "space_weather", "madrigal"]
+        options: ["standard", "space_weather", "madrigal", "nasa"]
         numpy_ver: ["latest"]
         test_config: ["latest"]
         include:
