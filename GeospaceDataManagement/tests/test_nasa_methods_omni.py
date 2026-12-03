@@ -1,43 +1,49 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 # Full license can be found in License.md
-# Full author list can be found in .zenodo.json file
-# DOI:10.5281/zenodo.3986131
+# Full author list can be found in CITATION.cff
+#
+# ----------------------------------------------------------------------------
+# Original Authors: pysat development team, (c) 2023 pysat
+#
+# Modified 2026+
+# This is a U.S. government work and not under copyright protection in the U.S.
 #
 # DISTRIBUTION STATEMENT A: Approved for public release. Distribution is
 # unlimited.
 # ----------------------------------------------------------------------------
-"""Unit tests for OMNI HRO special functions."""
+"""Unit tests for NASA OMNI HRO special functions."""
 
 import datetime as dt
 import logging
 import numpy as np
-import warnings
-
 import pandas as pds
 import pytest
 
-import pysat
-from pysatNASA.instruments.methods import omni
-from pysatNASA.instruments import omni_hro as depr_omni
+import GeospaceDataManagement as gdm
+
+try:
+    from GeospaceDataManagement.instruments.nasa_methods import omni
+    no_nasa = False
+except ImportError:
+    no_nasa = True
 
 
+@pytest.mark.skipif(no_nasa, reason="NASA test only")
 class TestOMNICustom(object):
-    """Unit tests for `pysat.instrument.methods.omni`."""
+    """Unit tests for NASA OMNI methods."""
 
     def setup_method(self):
         """Set up the unit test environment for each method."""
 
         # Load a test instrument
-        self.test_inst = pysat.Instrument('pysat', 'testing', tag='',
-                                          num_samples=12, clean_level='clean',
-                                          use_header=True)
+        self.test_inst = gdm.Instrument('gdm', 'testing', tag='',
+                                        num_samples=12, clean_level='clean')
         self.test_inst.load(2009, 1)
 
         # Recast time in minutes rather than seconds
-        self.test_inst.data.index = pds.Series(
+        self.test_inst.data[self.test_inst.index.name] = pds.Series(
             [t + dt.timedelta(seconds=(60 - i)) + dt.timedelta(minutes=i)
-             for i, t in enumerate(self.test_inst.data.index)])
+             for i, t in enumerate(self.test_inst.index)])
 
         # Add IMF data
         self.test_inst['BX_GSM'] = pds.Series([3.17384966, 5.98685138,
@@ -46,21 +52,21 @@ class TestOMNICustom(object):
                                                5.24880448, 3.92347300,
                                                5.59494670, 0.93246592,
                                                5.23676319, 1.14214992],
-                                              index=self.test_inst.data.index)
+                                              index=self.test_inst.index)
         self.test_inst['BY_GSM'] = pds.Series([3.93531272, 2.50331246,
                                                0.99765539, 1.07203600,
                                                5.43752734, 5.10629137,
                                                0.59588891, 2.19412638,
                                                0.15550858, 3.75433603,
                                                4.82323932, 3.61784563],
-                                              index=self.test_inst.data.index)
+                                              index=self.test_inst.index)
         self.test_inst['BZ_GSM'] = pds.Series([3.94396168, 5.61163579,
                                                4.02930788, 5.47347958,
                                                5.69823962, 0.47219819,
                                                1.47760461, 3.47187188,
                                                4.12581021, 4.40641671,
                                                2.87780562, 0.58539121],
-                                              index=self.test_inst.data.index)
+                                              index=self.test_inst.index)
         self.test_inst['flow_speed'] = \
             pds.Series([394.396168, 561.163579,
                         402.930788, 547.347958,
@@ -68,7 +74,7 @@ class TestOMNICustom(object):
                         147.760461, 347.187188,
                         412.581021, 440.641671,
                         287.780562, 58.539121],
-                       index=self.test_inst.data.index)
+                       index=self.test_inst.index)
 
         return
 
@@ -193,7 +199,7 @@ class TestOMNICustom(object):
         """Test imf steadiness routine."""
 
         omni.calculate_clock_angle(self.test_inst)
-        with caplog.at_level(logging.INFO, logger='pysat'):
+        with caplog.at_level(logging.INFO, logger='GeospaceDataManagement'):
             omni.calculate_imf_steadiness(self.test_inst, steady_window=5.1,
                                           min_window_frac=0.8)
         captured = caplog.text
@@ -201,60 +207,4 @@ class TestOMNICustom(object):
                      "new statistical window"]
         for msg in warn_msgs:
             assert msg in captured
-        return
-
-
-class TestDeprecation(object):
-    """Unit tests for deprecation warnings in `pysat.instrument.omni_hro`."""
-
-    def setup_method(self):
-        """Set up the unit test environment for each method."""
-
-        # Use an empty instrument to test redirect
-        self.test_inst = pysat.Instrument()
-
-        warnings.simplefilter("always", DeprecationWarning)
-
-        return
-
-    def teardown_method(self):
-        """Clean up test environment after each method."""
-
-        del self.test_inst
-
-        return
-
-    @pytest.mark.parametrize(
-        "func_name, kvar", [("calculate_clock_angle", "BY_GSM"),
-                            ("time_shift_to_magnetic_poles", "Vx"),
-                            ("calculate_imf_steadiness", "BYZ_GSM"),
-                            ("calculate_dayside_reconnection", "clock_angle")])
-    def test_deprecation(self, func_name, kvar):
-        """Test that running moved functions will give DeprecationWarning.
-
-        Parameters
-        ----------
-        func_name : str
-            Name of function that is deprecated.
-        kvar : str
-            Name of key error that should be raised if the correct function is
-            redirected for an empty instrument.
-
-        """
-
-        func = getattr(depr_omni, func_name)
-        with warnings.catch_warnings(record=True) as war:
-            try:
-                # Using an empty instrument produces a KeyError after the
-                # warning is generated.
-                func(self.test_inst)
-            except KeyError as kerr:
-                if kvar not in str(kerr):
-                    # If an unexpected error occurs, raise it
-                    raise kerr
-
-        warn_msgs = ["{:} has been moved to".format(func_name)]
-
-        pysat.utils.testing.eval_warnings(war, warn_msgs)
-
         return
