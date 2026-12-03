@@ -19,6 +19,7 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   - Fixed bug in assigning Files attributes when they are empty
   - When updating variable names in the general instrument methods, do not
     attempt to rename variables whose names are the same.
+  - Moved the xarray variable handling utilities from `io` to `utils`.
 * DOC:
   - Updated redirecting links
   - Added more tutorials
