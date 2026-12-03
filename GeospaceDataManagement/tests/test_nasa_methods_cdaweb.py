@@ -76,7 +76,7 @@ class TestCDAWeb(object):
 
         fpath = os.path.join(gdm.test_data_path, 'empty.cdf')
         with caplog.at_level(logging.WARNING, logger='GeospaceDataManagement'):
-            data = cdaweb.load(fnames=[fpath])
+            cdaweb.load(fnames=[fpath])
 
         captured = caplog.text
 
