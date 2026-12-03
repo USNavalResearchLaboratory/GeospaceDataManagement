@@ -35,8 +35,7 @@ References
 Notes
 -----
 - Level 1 ACE data is available in the `ace_epam` module.
-- Release notes at
-  https://cdaweb.gsfc.nasa.gov/pub/data/ace/epam/epam_level2_release_notes.txt
+- Release notes are located in: https://cdaweb.gsfc.nasa.gov/pub/data/ace/
 
 Warnings
 --------

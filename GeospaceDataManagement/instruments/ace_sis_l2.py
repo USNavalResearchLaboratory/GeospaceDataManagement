@@ -35,7 +35,8 @@ References
 
 Notes
 -----
-- Level 1 ACE data is available through `ace_sis`.
+- Level 1 ACE data is available through `ace_sis`
+- Release notes are located in: https://cdaweb.gsfc.nasa.gov/pub/data/ace/
 
 Warnings
 --------
