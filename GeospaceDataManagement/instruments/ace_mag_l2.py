@@ -45,11 +45,13 @@ Warnings
 
 import datetime as dt
 import functools
+import numpy as np
 
 from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments.nasa_methods import ace
 from GeospaceDataManagement.instruments.nasa_methods import cdaweb
 from GeospaceDataManagement.instruments.nasa_methods import general as nasa_gen
+from GeospaceDataManagement.utils import listify
 
 # ----------------------------------------------------------------------------
 # Instrument attributes
@@ -77,23 +79,23 @@ init = functools.partial(nasa_gen.init, module=ace, name=name)
 def preprocess(self):
     """Adjust dimensionality of metadata."""
 
-    self.data['BGSEc'].attrs.update({
-        'value_min': min([self.data['BGSEc'].attrs['value_min0'],
-                          self.data['BGSEc'].attrs['value_min1'],
-                          self.data['BGSEc'].attrs['value_min2']]),
-        'value_max': max([self.data['BGSEc'].attrs['value_max0'],
-                          self.data['BGSEc'].attrs['value_max1'],
-                          self.data['BGSEc'].attrs['value_max2']]),
-        'SCALEMIN': min([self.data['BGSEc'].attrs['SCALEMIN0'],
-                         self.data['BGSEc'].attrs['SCALEMIN1'],
-                         self.data['BGSEc'].attrs['SCALEMIN2']]),
-        'SCALEMAX': max([self.data['BGSEc'].attrs['SCALEMAX0'],
-                         self.data['BGSEc'].attrs['SCALEMAX1'],
-                         self.data['BGSEc'].attrs['SCALEMAX2']])})
-    for drop_attr in ['value_min0', 'value_min1', 'value_min2', 'value_max0',
-                      'value_max1', 'value_max2', 'SCALEMIN0', 'SCALEMIN1',
-                      'SCALEMIN2', 'SCALEMAX0', 'SCALEMAX1', 'SCALEMAX2']:
-        del self.data['BGSEc'].attrs[drop_attr]
+    for var in self.variables:
+        for meta_label in self.data[var].attrs.keys():
+            if hasattr(self.data[var].attrs[meta_label], 'shape'):
+                if meta_label.lower().find('min') > 0:
+                    self.data[var].attrs[meta_label] = np.nanmin(
+                        self.data[var].attrs[meta_label])
+                else:
+                    self.data[var].attrs[meta_label] = np.nanmax(
+                        self.data[var].attrs[meta_label])
+
+    for meta_label in self.data.attrs.keys():
+        # Ensure it is list-like
+        str_list = listify(self.data.attrs[meta_label])
+
+        # Combine the lists of strings
+        self.data.attrs[meta_label] = " ".join(str_list)
+
     return
 
 
