@@ -88,9 +88,9 @@ import datetime as dt
 import functools
 
 from GeospaceDataManagement.instruments.methods import general
-from GeospaceDataManagement.nasa_instruments.methods import cdaweb
-from GeospaceDataManagement.nasa_instruments.methods import de2
-from GeospaceDataManagement.nasa_instruments.methods import general as nasa_gen
+from GeospaceDataManagement.instruments.nasa_methods import cdaweb
+from GeospaceDataManagement.instruments.nasa_methods import de2
+from GeospaceDataManagement.instruments.nasa_methods import general as nasa_gen
 
 # ----------------------------------------------------------------------------
 # Instrument attributes

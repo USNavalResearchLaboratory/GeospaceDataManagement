@@ -97,7 +97,7 @@ _test_dates = {'': {tag: dt.datetime(1983, 1, 1) for tag in tags.keys()}}
 init = functools.partial(nasa_gen.init, module=de2, name='vefi')
 
 # No cleaning, use standard warning function instead
-clean = nasa_gen.clean_warn
+clean = general.clean_warn
 
 # ----------------------------------------------------------------------------
 # Instrument functions

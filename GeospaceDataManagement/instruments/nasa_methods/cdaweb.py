@@ -225,6 +225,7 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
     """
     # Load data from any files provided
     if len(fnames) <= 0:
+        gdm.logger.info("No filenames provided")
         return xr.Dataset()
     else:
         # Using cdflib wrapper to load the CDF and format data and
@@ -241,21 +242,28 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
             lfnames = fnames
 
         for lfname in lfnames:
-            temp_data = cdf_to_xarray(lfname, to_datetime=True)
-            if drop_dims:
-                temp_data = temp_data.drop_dims(drop_dims)
-            if var_translation:
-                temp_data = temp_data.rename(var_translation)
-            ldata.append(temp_data)
+            try:
+                temp_data = cdf_to_xarray(lfname, to_datetime=True)
+                if drop_dims:
+                    temp_data = temp_data.drop_dims(drop_dims)
+                if var_translation:
+                    temp_data = temp_data.rename(var_translation)
+                ldata.append(temp_data)
+            except FileNotFoundError as ferr:
+                gdm.logger.warning("unable to load {:}: {:}".format(
+                    lfname, str(ferr)))
 
         # Combine individual files together, concat along epoch
         if len(ldata) > 1:
             data = xr.combine_nested(ldata, epoch_name,
                                      combine_attrs='override')
-        else:
+        elif len(ldata) == 1:
             data = ldata[0]
+        else:
+            gdm.logger.warning("unable to load any data")
+            return xr.Dataset()
 
-    all_vars = utils.io.xarray_all_vars(data)
+    all_vars = utils.xarray_all_vars(data)
 
     # Drop metadata labels as desired
     if drop_meta_labels is None:

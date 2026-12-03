@@ -138,4 +138,4 @@ list_remote_files = functools.partial(cdaweb.cdas_list_remote_files,
 
 
 # Set the load routine
-load = functools.partial(cdaweb.load, file_cadence=pds.DatetOffset(months=1))
+load = functools.partial(cdaweb.load, file_cadence=pds.DateOffset(months=1))

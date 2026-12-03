@@ -39,9 +39,9 @@ import datetime as dt
 import functools
 
 from GeospaceDataManagement.instruments.methods import general
-from GeospaceDataManagement.instruments.methods import cdaweb
-from GeospaceDataManagement.instruments.methods import general as nasa_gen
-from GeospaceDataManagement.instruments.methods import iss
+from GeospaceDataManagement.instruments.nasa_methods import cdaweb
+from GeospaceDataManagement.instruments.nasa_methods import general as nasa_gen
+from GeospaceDataManagement.instruments.nasa_methods import iss
 
 # ----------------------------------------------------------------------------
 # Instrument attributes

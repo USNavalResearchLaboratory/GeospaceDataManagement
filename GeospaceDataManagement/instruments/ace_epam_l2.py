@@ -47,10 +47,10 @@ Warnings
 import datetime as dt
 import functools
 
-from GeospaceDataMangaement.instruments.methods import general
-from GeospaceDataMangaement.instruments.nasa_methods import ace
-from GeospaceDataMangaement.instruments.nasa_methods import cdaweb
-from GeospaceDataMangaement.instruments.nasa_methods import general as nasa_gen
+from GeospaceDataManagement.instruments.methods import general
+from GeospaceDataManagement.instruments.nasa_methods import ace
+from GeospaceDataManagement.instruments.nasa_methods import cdaweb
+from GeospaceDataManagement.instruments.nasa_methods import general as nasa_gen
 
 # ----------------------------------------------------------------------------
 # Instrument attributes

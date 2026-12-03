@@ -195,44 +195,6 @@ def remove_leading_text(inst, target=None):
     return
 
 
-def filename_creator(value, format_str=None, start_date=None, stop_date=None):
-    """Create filenames as needed to support use of generated data sets.
-
-    Parameters
-    ----------
-    value : slice
-        Datetime slice, see _instrument.py,
-        fname = self.files[date:(date + inc)]
-    format_str : str or NoneType
-        File format template string (default=None)
-    start_date : datetime.datetime or NoneType
-        First date supported (default=None)
-    stop_date: datetime.datetime or NoneType
-        Last date supported (default=None)
-
-    Returns
-    -------
-    pandas.Series
-        Created filenames from format_str indexed by datetime
-
-    Raises
-    ------
-    NotImplementedError
-        This method is a stub to support development of a potential feature
-        slated for a future release.
-
-    """
-
-    estr = ''.join(('This feature has not been implemented yet and is here ',
-                    'to support experimentation by the gdm team. If you are ',
-                    'here intentionally, please contact the gdm developers ',
-                    'and let us know what you are trying to accomplish so we',
-                    ' can evaluate supporting the desired use case.'))
-    raise NotImplementedError(estr)
-
-    return
-
-
 def load_csv_data(fnames, read_csv_kwargs=None):
     """Load CSV data from a list of files into a single DataFrame.
 

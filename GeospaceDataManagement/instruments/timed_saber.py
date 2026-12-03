@@ -90,7 +90,7 @@ _clean_warn = {inst_id: {tag: nasa_gen.clean_warnings
 init = functools.partial(nasa_gen.init, module=timed, name=name)
 
 # No cleaning, use standard warning function instead
-clean = nasa_gen.clean_warn
+clean = general.clean_warn
 
 # ----------------------------------------------------------------------------
 # Instrument functions

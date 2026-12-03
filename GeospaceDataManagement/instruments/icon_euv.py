@@ -58,9 +58,9 @@ import functools
 
 import GeospaceDataManagement as gdm
 from GeospaceDataManagement.instruments.methods import general
-from GeospaceDataManagement.instruments.methods import cdaweb
-from GeospaceDataManagement.instruments.methods import general as nasa_gen
-from GeospaceDataManagement.instruments.methods import icon
+from GeospaceDataManagement.instruments.nasa_methods import cdaweb
+from GeospaceDataManagement.instruments.nasa_methods import general as nasa_gen
+from GeospaceDataManagement.instruments.nasa_methods import icon
 
 # ----------------------------------------------------------------------------
 # Instrument attributes
