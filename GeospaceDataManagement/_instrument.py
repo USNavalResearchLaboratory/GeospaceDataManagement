@@ -2058,8 +2058,8 @@ class Instrument(object):
     @property
     def vars_no_time(self):
         """List of variables for the loaded data, excluding time index."""
-        return gdm.utils.io.xarray_vars_no_time(self.data,
-                                                time_label=self.index.name)
+        return gdm.utils.xarray_vars_no_time(self.data,
+                                             time_label=self.index.name)
 
     def copy(self):
         """Create a deep copy of the entire Instrument object.
