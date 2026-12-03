@@ -13,7 +13,8 @@
 # ----------------------------------------------------------------------------
 """Provides non-instrument specific routines for ICON data."""
 
-from GeospaceDataManagement.instruments.methods import general as gdm_gen
+import GeospaceDataManagement as gdm
+from GeospaceDataManagement.instruments.methods import general
 
 
 ackn_str = ''.join(('This is a data product from the NASA Ionospheric ',
@@ -111,11 +112,31 @@ refs = {'euv': ' '.join(('Stephan, A.W., Meier, R.R., England, S.L. et al.',
                              '(2018).',
                              'https://doi.org/10.1007/s11214-017-0449-2\n'))}
 
-
 # Define clean warnigns for fuv
 fuv_clean_warnings = {level: [('logger', 'WARN',
                                'Cleaning actions for ICON FUV are',
                                level)] for level in ['clean', 'dusty', 'dirty']}
+
+
+def preprocess(self, target, keep_original_names=False):
+    """Remove variable preambles.
+
+    Parameters
+    ----------
+    target : str
+        Leading text to remove or 'preamble' to use `remove_preamble`
+    keep_original_names : bool
+        if True then the names as given in the netCDF ICON file
+        will be used as is. If False, a preamble is removed. (default=False)
+
+    """
+
+    if not keep_original_names:
+        if target == 'preabmle':
+            remove_preamble(self)
+        else:
+            general.remove_leading_text(self, target=target)
+    return
 
 
 def remove_preamble(inst):
@@ -138,6 +159,151 @@ def remove_preamble(inst):
                               'ICON_L23_'],
               'day': 'ICON_L24_',
               'night': 'ICON_L25_'}
-    gdm_gen.remove_leading_text(inst, target=target[inst.tag])
+    general.remove_leading_text(inst, target=target[inst.tag])
+
+    return
+
+
+def filter_euv_metadata(data):
+    """Filter EUV metadata to remove warnings during loading.
+
+    Parameters
+    ----------
+    data : xr.Dataset
+        Data set with meta data attributes
+
+    """
+    var_list = ['ICON_L26_Ancillary_Filename', 'ICON_L26_Flag_Details',
+                'ICON_L26_Input_Filename', 'ICON_L26_Processing_Date',
+                'ICON_L26_UTC_Time']
+
+    for var in var_list:
+        if var in data.data_vars.keys():
+            data[var].attrs['FillVal'] = np.nan
+
+    # Deal with string arrays
+    for var in data.data_vars.keys():
+        if 'Var_Notes' in data[var].attrs.keys():
+            data[var].attrs['Var_Notes'] = ' '.join(gdm.utils.listify(
+                data[var].attrs['Var_Notes']))
+
+        if 'FieldNam' in data[var].attrs.keys():
+            data[vkey].attrs['plot'] = data[vkey].attrs['FieldNam']
+            del data[vkey].attrs['FieldNam']
+
+    return
+
+
+def filter_fuv_metadata(data):
+    """Filter FUV metadata to remove warnings during loading.
+
+    Parameters
+    ----------
+    data : xr.Dataset
+        Data with meta data in the attributes
+
+    """
+    # Update the fill value for certain data variables
+    var_list = ['ICON_L24_UTC_Time', 'ICON_L25_Inversion_Method']
+    for var in var_list:
+        if var in data.data_vars.keys():
+            data[var].attrs['FillVal'] = np.nan
+
+    # Update the fill, min, and max values for certain data variables
+    var_list = ['ICON_L25_Start_Times', 'ICON_L25_Stop_Times',
+                'ICON_L25_UTC_Time']
+    for var in var_list:
+        if var in data.data_vars.keys():
+            data[var].attrs['FillVal'] = np.nan
+            data[var].attrs['ValidMin'] = np.nan
+            data[var].attrs['ValidMax'] = np.nan
+
+    # Deal with string arrays and rename attribute labels
+    meta_translation = {'FieldNam': 'plot', 'LablAxis': 'axis',
+                        'FIELDNAM': 'plot', 'LABLAXIS': 'axis',
+                        'Bin_Location': 'bin_loc'}
+
+    for var in data.data_vars.keys():
+        if 'Var_Notes' in data[var].attrs.keys():
+            data[var].attrs['Var_Notes'] = ' '.join(gdm.utils.listify(
+                data[var].attrs['Var_Notes']))
+
+        # Rename attribute labels
+        for mkey in meta_translation.keys():
+            if mkey in data[var].attrs.keys():
+                if meta_translation[mkey] not in data[var].attrs.keys():
+                    data[var].attrs[meta_translation[mkey]] = data[var].attrs[
+                        mkey]
+                del data[var].attrs[mkey]
+    return
+
+
+def filter_ivm_metadata(data):
+    """Filter IVM metadata to remove warnings during loading.
+
+    Parameters
+    ----------
+    data : xr.Dataset
+        Data with meta data in the attributes
+
+    """
+    meta_translation = {'FieldNam': 'plot', 'LablAxis': 'axis',
+                        'ScaleTyp': 'scale', '_FillValue': 'FillVal'}
+
+    if 'ICON_L27_UTC_Time' in data.data_vars.keys():
+        data['ICON_L27_UTC_Time'].attrs['ValidMax'] = np.inf
+        data['ICON_L27_UTC_Time'].attrs['ValidMin'] = 0
+
+    for var in data.data_vars.keys():
+        # Deal with string arrays
+        if 'Var_Notes' in data[var].attrs.keys():
+            data[var].attrs['Var_Notes'] = ' '.join(gdm.utils.listify(
+                data[var].attrs['Var_Notes']))
+
+        # Rename meta data labels
+        for mkey in meta_translation.keys():
+            if mkey in data[var].attrs.keys():
+                if not meta_translation[mkey] in data[var].attrs.keys():
+                    data[var].attrs[meta_translation[mkey]] = data[var].attrs[
+                        mkey]
+                del data[var].attrs[mkey]
+    return
+
+
+def filter_mighti_metadata(data):
+    """Filter MIGHTI metadata to remove warnings during loading.
+
+    Parameters
+    ----------
+    data : xr.Dataset
+        Data with meta data in the attributes
+
+    """
+    meta_translation = {'FieldNam': 'plot', 'LablAxis': 'axis',
+                        'FIELDNAM': 'plot', 'LABLAXIS': 'axis',
+                        'Bin_Location': 'bin_loc',
+                        'Bin_location': 'bin_loc'}
+    var_list = ['ICON_L22_UTC_Time', 'ICON_L21_Top_Layer_Model',
+                'ICON_L21_UTC_Time']
+
+    # Deal with fill values
+    for var in var_list:
+        if var in data:
+            data[var].attrs['FillVal'] = np.nan
+
+    # Update all data with meta data
+    for var in data.data_vars.keys():
+        # Deal with string arrays
+        if 'Var_Notes' in data[var].attrs.keys():
+            data[var].attrs['Var_Notes'] = ' '.join(gdm.utils.listify(
+                data[var].attrs['Var_Notes']))
+
+        # Rename labels
+        for mkey in meta_translation.keys():
+            if mkey in data[var].attrs.keys():
+                if not meta_translation[mkey] in data[var].attrs.keys():
+                    data[var].attrs[meta_translation[mkey]] = data[var].attrs[
+                        mkey]
+                del data[var].attrs[mkey]
 
     return

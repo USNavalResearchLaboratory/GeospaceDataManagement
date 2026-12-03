@@ -120,7 +120,7 @@ def try_inst_dict(inst_id, tag, supported_tags):
 
 def load(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
          epoch_name='time', drop_dims=None, var_translation=None,
-         meta_processor=None, meta_translation=None, drop_meta_labels=None):
+         drop_meta_labels=None):
     """Load NASA CDAWeb CDF files.
 
     Parameters
@@ -149,19 +149,6 @@ def load(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
     var_translation : dict or NoneType
         Variables that should be renamed. Applied to data as loaded
         from the file. Used only from xarray Dataset. (default=None)
-    meta_processor : function or NoneType
-        If not None, a dict containing all of the loaded metadata will be
-        passed to `meta_processor` which should return a filtered version
-        of the input dict. The returned dict is loaded into a pysat.Meta
-        instance and returned as `meta`. (default=None)
-    meta_translation : dict or NoneType
-        Translation table used to map metadata labels in the file to
-        those used by the returned `meta`. Keys are labels from file
-        and values are labels in `meta`. Redundant file labels may be
-        mapped to a single pysat label. If None, will use
-        `default_from_netcdf_translation_table`. This feature
-        is maintained for compatibility. To disable all translation,
-        input an empty dict. (default={})
     drop_meta_labels : list or NoneType
         List of variable metadata labels that should be dropped. Applied
         to metadata as loaded from the file. (default=None)
@@ -186,7 +173,6 @@ def load(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
 
 def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
                 epoch_name='time', drop_dims=None, var_translation=None,
-                meta_processor=None, meta_translation=None,
                 drop_meta_labels=None):
     """Load NASA CDAWeb CDF files into an xarray Dataset.
 
