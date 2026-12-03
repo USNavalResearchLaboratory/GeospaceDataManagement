@@ -50,8 +50,8 @@ inst_id
     None supported
 
 
-Note
-----
+Notes
+-----
 - tag = 'dc_b': 1 second DC magnetometer data
 
 
@@ -104,8 +104,8 @@ init = functools.partial(nasa_gen.init, module=cnofs, name=name)
 def clean(self):
     """Clean VEFI data to the specified level.
 
-    Note
-    ----
+    Notes
+    -----
     'dusty' or 'clean' removes data when interpolation flag is set to 1
     'dirty' is the same as 'none'
 

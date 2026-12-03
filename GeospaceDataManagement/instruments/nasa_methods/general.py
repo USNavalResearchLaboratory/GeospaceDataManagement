@@ -28,7 +28,7 @@ def init(self, module, name):
     """Initialize the Instrument object with instrument specific values.
 
     Parameters
-    -----------
+    ----------
     module : module
         module from general methods, eg, icon, de2, cnofs, etc
     name : str
