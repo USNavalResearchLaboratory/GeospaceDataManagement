@@ -154,8 +154,8 @@ def init(self):
     - Acknowledgements and References for this dataset may be defined here or
       in a custom module for a given spacecraft.
       e.g., `GeospaceDataManagement.instruments.methods.cnofs`
-    - By default, GeospaceDataManagement will warn a user if these properties are not attached to
-      the instrument object.
+    - By default, GeospaceDataManagement will warn a user if these properties
+      are not attached to the instrument object.
 
     """
 
