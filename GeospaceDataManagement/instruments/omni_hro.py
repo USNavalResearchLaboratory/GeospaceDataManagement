@@ -54,7 +54,6 @@ import datetime as dt
 import functools
 import numpy as np
 import pandas as pds
-import warnings
 
 from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments.nasa_methods import cdaweb

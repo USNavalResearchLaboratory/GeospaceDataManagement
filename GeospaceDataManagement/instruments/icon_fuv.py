@@ -53,7 +53,6 @@ names, use
 
 import datetime as dt
 import functools
-import numpy as np
 
 import GeospaceDataManagement as gdm
 from GeospaceDataManagement.instruments.methods import general
@@ -116,7 +115,6 @@ list_remote_files = functools.partial(cdaweb.cdas_list_remote_files,
                                       supported_tags=download_tags)
 
 
-
 def load(fnames, tag='', inst_id='', keep_original_names=False):
     """Load ICON FUV data into xarray.Dataset object and pysat.Meta objects.
 
@@ -143,8 +141,8 @@ def load(fnames, tag='', inst_id='', keep_original_names=False):
     data : xr.Dataset
         An xarray Dataset with data prepared for the pysat.Instrument
 
-    Note
-    ----
+    Notes
+    -----
     Any additional keyword arguments passed to pysat.Instrument
     upon instantiation are passed along to this routine.
 

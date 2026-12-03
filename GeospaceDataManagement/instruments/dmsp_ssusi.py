@@ -137,8 +137,8 @@ def concat_data(self, new_data, combine_times=False, **kwargs):
     **kwargs : dict
         Optional keyword arguments passed to xr.concat
 
-    Note
-    ----
+    Notes
+    -----
     For xarray, `dim=Instrument.index.name` is passed along to xarray.concat
     except if the user includes a value for dim as a keyword argument.
 
@@ -200,9 +200,9 @@ def list_files(tag='', inst_id='', data_path='', **kwargs):
     for file_fmt in file_fmts:
         supported_tags = {inst_id: {tag: file_fmt}}
         out_list.append(general.list_files(tag=tag, inst_id=inst_id,
-                                          data_path=data_path,
-                                          supported_tags=supported_tags,
-                                          **kwargs))
+                                           data_path=data_path,
+                                           supported_tags=supported_tags,
+                                           **kwargs))
 
     # Combine the outputs
     out = pds.concat(out_list)
@@ -237,7 +237,7 @@ def download(date_array, tag='', inst_id='', data_path=None,
 
     # Determine the filename format for the desired period of time
     file_fmts = dmsp.ssusi_fname([date_array[0], date_array[-1]], tag,
-                                    inst_id)
+                                 inst_id)
 
     # Proceed differently if there are one or two potential file formats
     supported_tags[inst_id][tag]['fname'] = file_fmts[0]

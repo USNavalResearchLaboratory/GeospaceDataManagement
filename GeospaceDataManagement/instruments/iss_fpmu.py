@@ -41,7 +41,7 @@ import functools
 from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments.methods import cdaweb
 from GeospaceDataManagement.instruments.methods import general as nasa_gen
-from GeospaceDataManagement.instruments.methods import iss as iss
+from GeospaceDataManagement.instruments.methods import iss
 
 # ----------------------------------------------------------------------------
 # Instrument attributes

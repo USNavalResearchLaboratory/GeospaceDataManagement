@@ -92,9 +92,9 @@ preprocess = functools.partial(icon.preprocess, 'ICON_L27_')
 def clean(self):
     """Clean ICON IVM data to the specified level.
 
-    Note
-    ----
-        Supports 'clean', 'dusty', 'dirty', 'none'
+    Notes
+    -----
+    Supports 'clean', 'dusty', 'dirty', 'none'
 
     """
 
@@ -190,7 +190,6 @@ download = functools.partial(cdaweb.cdas_download, supported_tags=download_tags)
 # Set the list_remote_files routine
 list_remote_files = functools.partial(cdaweb.cdas_list_remote_files,
                                       supported_tags=download_tags)
-
 
 
 def load(fnames, tag='', inst_id='', keep_original_names=False):

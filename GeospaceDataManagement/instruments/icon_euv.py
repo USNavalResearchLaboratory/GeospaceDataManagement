@@ -55,7 +55,6 @@ names, use
 
 import datetime as dt
 import functools
-import numpy as np
 
 import GeospaceDataManagement as gdm
 from GeospaceDataManagement.instruments.methods import general

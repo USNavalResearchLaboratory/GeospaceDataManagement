@@ -67,8 +67,8 @@ Dynamics Explorer". Space Sci. Instrum., 5, 395-416, 1981.
 import datetime as dt
 import functools
 
-from GeospaceDataManagement.instruments.methods import general as mm_gen
-from GeospaceDataManagement.instruments.nasa_methods import cdaweb as cdw
+from GeospaceDataManagement.instruments.methods import general
+from GeospaceDataManagement.instruments.nasa_methods import cdaweb
 from GeospaceDataManagement.instruments.nasa_methods import de2
 from GeospaceDataManagement.instruments.nasa_methods import general as nasa_gen
 
