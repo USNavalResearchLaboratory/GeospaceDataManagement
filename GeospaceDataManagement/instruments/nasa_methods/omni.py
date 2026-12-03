@@ -52,31 +52,29 @@ def time_shift_to_magnetic_poles(inst):
     Use at own risk.
 
     """
+    # Make sure there are no gaps larger than a minute.
+    inst.data = inst.data.resample(**{inst.index.name: '1min'}).nearest()
 
     # Need to fill in Vx to get an estimate of what is going on.
-    inst['Vx'] = inst['Vx'].interpolate('nearest')
-    inst['Vx'] = inst['Vx'].bfill()
-    inst['Vx'] = inst['Vx'].ffill()
+    inst['Vx'] = inst['Vx'].bfill(inst.index.name)
+    inst['Vx'] = inst['Vx'].ffill(inst.index.name)
 
-    inst['BSN_x'] = inst['BSN_x'].interpolate('nearest')
-    inst['BSN_x'] = inst['BSN_x'].bfill()
-    inst['BSN_x'] = inst['BSN_x'].ffill()
+    inst['BSN_x'] = inst['BSN_x'].bfill(inst.index.name)
+    inst['BSN_x'] = inst['BSN_x'].ffill(inst.index.name)
 
-    # Make sure there are no gaps larger than a minute.
-    inst.data = inst.data.resample('1min').interpolate('time')
-
-    time_x = inst['BSN_x'] * 6371.2 / -inst['Vx']
+    time_x = inst['BSN_x'].values * 6371.2 / -inst['Vx'].values
     idx, = np.where(np.isnan(time_x))
     if len(idx) > 0:
         gdm.logger.info(time_x[idx])
         gdm.logger.info(time_x)
-    time_x_offset = [pds.DateOffset(seconds=time)
-                     for time in time_x.astype(int)]
+
+    time_x_offset = [pds.DateOffset(seconds=int(tt)) for tt in time_x]
     new_index = []
     for i, time in enumerate(time_x_offset):
-        new_index.append(inst.data.index[i] + time)
-    inst.data.index = new_index
-    inst.data = inst.data.sort_index()
+        new_index.append(inst.index[i] + time)
+
+    inst.data[inst.index.name] = new_index
+    inst.data = inst.data.sortby(inst.index.name)
 
     return
 
@@ -92,13 +90,15 @@ def calculate_clock_angle(inst):
     """
 
     # Calculate clock angle in degrees
-    clock_angle = np.degrees(np.arctan2(inst['BY_GSM'], inst['BZ_GSM']))
+    clock_angle = np.degrees(np.arctan2(inst['BY_GSM'].values,
+                                        inst['BZ_GSM'].values))
     clock_angle[clock_angle < 0.0] += 360.0
-    inst['clock_angle'] = ((inst.index.name), clock_angle)
+    inst.data['clock_angle'] = ((inst.index.name), clock_angle)
 
     # Calculate magnitude of IMF in Y-Z plane
-    inst['BYZ_GSM'] = ((inst.index.name),
-                       np.sqrt(inst['BY_GSM']**2 + inst['BZ_GSM']**2))
+    inst.data['BYZ_GSM'] = ((inst.index.name),
+                            np.sqrt(inst['BY_GSM'].values**2
+                                    + inst['BZ_GSM'].values**2))
 
     return
 
@@ -148,38 +148,39 @@ def calculate_imf_steadiness(inst, steady_window=15, min_window_frac=0.75,
     imf_run = inst.data.copy()
     imf_run['ordinal'] = ((inst.index.name), [
         int((tt - time_ind[0]) / np.timedelta64(1, 'm')) for tt in time_ind])
+    imf_run = imf_run.swap_dims({inst.index.name: 'ordinal'})
 
     # Calculate the running coefficient of variation of the BYZ magnitude
     byz_mean = imf_run['BYZ_GSM'].rolling(ordinal=steady_window, center=True,
                                           min_periods=min_wnum).mean()
     byz_std = imf_run['BYZ_GSM'].rolling(ordinal=steady_window, center=True,
-                                         min_periods=min_wnum).std()
+                                         min_periods=min_wnum).reduce(np.nanstd,
+                                                                      ddof=1)
     inst['BYZ_CV'] = ((inst.index.name), byz_std.values / byz_mean.values)
 
     # Calculate the running circular standard deviation of the clock angle
     circ_kwargs = {'high': 360.0, 'low': 0.0, 'nan_policy': 'omit'}
     ca_std = imf_run['clock_angle'].rolling(ordinal=steady_window, center=True,
-                                            min_periods=min_wnum).apply(
-                                                stats.circstd, raw=True,
-                                                kwargs=circ_kwargs)
+                                            min_periods=min_wnum).reduce(
+                                                stats.circstd, **circ_kwargs)
     inst['clock_angle_std'] = ((inst.index.name), ca_std.values)
 
     # Determine how long the clock angle and IMF magnitude are steady
-    imf_steady = np.zeros(shape=inst.data.index.shape)
+    imf_steady = np.zeros(shape=inst.index.shape)
 
     steady = False
     for i, cv in enumerate(inst.data['BYZ_CV']):
         if steady:
-            del_min = int((inst.data.index[i]
-                           - inst.data.index[i - 1]).total_seconds() / 60.0)
+            del_min = int((inst.index[i]
+                           - inst.index[i - 1]).total_seconds() / 60.0)
             if np.any([np.isnan(cv),
-                       np.isnan(ca_std.iloc[i]),
+                       np.isnan(ca_std.values[i]),
                        del_min > sample_rate]):
                 # Reset the steadiness flag if fill values are encountered, or
                 # if an entry is missing
                 steady = False
 
-        if cv <= max_bmag_cv and ca_std.iloc[i] <= max_clock_angle_std:
+        if cv <= max_bmag_cv and ca_std.values[i] <= max_clock_angle_std:
             # Steadiness conditions have been met
             if steady:
                 imf_steady[i] = imf_steady[i - 1]
@@ -212,5 +213,5 @@ def calculate_dayside_reconnection(inst):
 
     recon_day = 3.8 * rearth * vx * byz * sin_htheta * np.power((vx / 4.0e5),
                                                                 1.0 / 3.0)
-    inst['recon_day'] = ((inst.index.name), recon_day)
+    inst['recon_day'] = ((inst.index.name), recon_day.values)
     return
