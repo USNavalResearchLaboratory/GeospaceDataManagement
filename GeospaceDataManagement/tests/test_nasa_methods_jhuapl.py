@@ -19,9 +19,15 @@ import pandas as pds
 import pytest
 
 import GeospaceDataManagement as gdm
-from GeospaceDataManagement.instruments.nasa_methods import jhuapl
+
+try:
+    from GeospaceDataManagement.instruments.nasa_methods import jhuapl
+    no_nasa = False
+except ImportError:
+    no_nasa = True
 
 
+@pytest.mark.skipif(no_nasa, reason="NASA test only")
 class TestJHUAPL(object):
     """Unit tests for the NASA JHU/APL methods."""
 
@@ -142,9 +148,10 @@ class TestJHUAPL(object):
                             assert np.isnan(self.test_inst[var][:, self.out[
                                 clean_level]].values).all(), estr
                         else:
-                            assert np.all(self.test_inst[var][
-                                :, self.out[clean_level]].values
-                                          == self.comp), estr
+                            assert np.all(
+                                self.test_inst[var][
+                                    :, self.out[clean_level]].values
+                                == self.comp), estr
                     else:
                         # This variable should not have any fill values
                         estr = "masked values ({:}) in {:}".format(self.comp,
