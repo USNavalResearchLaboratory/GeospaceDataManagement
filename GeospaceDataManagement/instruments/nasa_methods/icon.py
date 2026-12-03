@@ -12,6 +12,7 @@
 # unlimited.
 # ----------------------------------------------------------------------------
 """Provides non-instrument specific routines for ICON data."""
+import numpy as np
 
 import GeospaceDataManagement as gdm
 from GeospaceDataManagement.instruments.methods import general
@@ -188,8 +189,8 @@ def filter_euv_metadata(data):
                 data[var].attrs['Var_Notes']))
 
         if 'FieldNam' in data[var].attrs.keys():
-            data[vkey].attrs['plot'] = data[vkey].attrs['FieldNam']
-            del data[vkey].attrs['FieldNam']
+            data[var].attrs['plot'] = data[var].attrs['FieldNam']
+            del data[var].attrs['FieldNam']
 
     return
 
@@ -218,23 +219,17 @@ def filter_fuv_metadata(data):
             data[var].attrs['ValidMin'] = np.nan
             data[var].attrs['ValidMax'] = np.nan
 
-    # Deal with string arrays and rename attribute labels
+    # Rename attribute labels
     meta_translation = {'FieldNam': 'plot', 'LablAxis': 'axis',
                         'FIELDNAM': 'plot', 'LABLAXIS': 'axis',
                         'Bin_Location': 'bin_loc'}
+    gdm.utils.meta(data, meta_translation)
 
+    # Deal with string arrays
     for var in data.data_vars.keys():
         if 'Var_Notes' in data[var].attrs.keys():
             data[var].attrs['Var_Notes'] = ' '.join(gdm.utils.listify(
                 data[var].attrs['Var_Notes']))
-
-        # Rename attribute labels
-        for mkey in meta_translation.keys():
-            if mkey in data[var].attrs.keys():
-                if meta_translation[mkey] not in data[var].attrs.keys():
-                    data[var].attrs[meta_translation[mkey]] = data[var].attrs[
-                        mkey]
-                del data[var].attrs[mkey]
     return
 
 
@@ -249,24 +244,17 @@ def filter_ivm_metadata(data):
     """
     meta_translation = {'FieldNam': 'plot', 'LablAxis': 'axis',
                         'ScaleTyp': 'scale', '_FillValue': 'FillVal'}
+    gdm.utils.meta(data, meta_translation)
 
     if 'ICON_L27_UTC_Time' in data.data_vars.keys():
         data['ICON_L27_UTC_Time'].attrs['ValidMax'] = np.inf
         data['ICON_L27_UTC_Time'].attrs['ValidMin'] = 0
 
+    # Deal with string arrays
     for var in data.data_vars.keys():
-        # Deal with string arrays
         if 'Var_Notes' in data[var].attrs.keys():
             data[var].attrs['Var_Notes'] = ' '.join(gdm.utils.listify(
                 data[var].attrs['Var_Notes']))
-
-        # Rename meta data labels
-        for mkey in meta_translation.keys():
-            if mkey in data[var].attrs.keys():
-                if not meta_translation[mkey] in data[var].attrs.keys():
-                    data[var].attrs[meta_translation[mkey]] = data[var].attrs[
-                        mkey]
-                del data[var].attrs[mkey]
     return
 
 
@@ -283,27 +271,19 @@ def filter_mighti_metadata(data):
                         'FIELDNAM': 'plot', 'LABLAXIS': 'axis',
                         'Bin_Location': 'bin_loc',
                         'Bin_location': 'bin_loc'}
-    var_list = ['ICON_L22_UTC_Time', 'ICON_L21_Top_Layer_Model',
-                'ICON_L21_UTC_Time']
+    gdm.utils.meta(data, meta_translation)
 
     # Deal with fill values
+    var_list = ['ICON_L22_UTC_Time', 'ICON_L21_Top_Layer_Model',
+                'ICON_L21_UTC_Time']
     for var in var_list:
         if var in data:
             data[var].attrs['FillVal'] = np.nan
 
-    # Update all data with meta data
+    # Deal with string arrays
     for var in data.data_vars.keys():
-        # Deal with string arrays
         if 'Var_Notes' in data[var].attrs.keys():
             data[var].attrs['Var_Notes'] = ' '.join(gdm.utils.listify(
                 data[var].attrs['Var_Notes']))
-
-        # Rename labels
-        for mkey in meta_translation.keys():
-            if mkey in data[var].attrs.keys():
-                if not meta_translation[mkey] in data[var].attrs.keys():
-                    data[var].attrs[meta_translation[mkey]] = data[var].attrs[
-                        mkey]
-                del data[var].attrs[mkey]
 
     return
