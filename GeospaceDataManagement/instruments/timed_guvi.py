@@ -58,8 +58,8 @@ Warnings
 --------
 - Currently no cleaning routine.
 
-Example
--------
+Examples
+--------
 ::
 
     import GeospaceDataManagement as gdm
@@ -238,8 +238,8 @@ def load(fnames, tag='', inst_id='', combine_times=False):
 
     Notes
     -----
-    Any additional keyword arguments passed to pysat.Instrument
-    upon instantiation are passed along to this routine.
+    Any additional keyword arguments passed to the Instrument upon
+    instantiation are passed along to this routine.
 
     Examples
     --------
