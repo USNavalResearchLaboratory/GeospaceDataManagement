@@ -49,7 +49,7 @@ jobs:
             pytest_ver: "7.3.2"
             scipy_ver: "1.13"
             toolz_ver: "0.12.0"
-            xarray_ver: "2025.10.1"
+            xarray_ver: "2025.6.1"
             os: "ubuntu-22.04"
             test_config: "Min"
             options: "standard"
