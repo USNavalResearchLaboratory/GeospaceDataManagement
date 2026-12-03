@@ -472,8 +472,8 @@ def cdas_download(date_array, data_path, tag='', inst_id='',
     ::
         # Download support added to cnofs_vefi.py using code below
         download_tags = {'': {'dc_b': 'CNOFS_VEFI_BFIELD_1SEC'}}
-        download = functools.partial(cdw.cdas_download,
-                                     supported_tags=download_tags)
+        download = functools.partial(
+            cdw.cdas_download, supported_tags=download_tags)
 
         # -----------------------------
         # To find datasets using CdasWs
@@ -487,8 +487,8 @@ def cdas_download(date_array, data_path, tag='', inst_id='',
         cdas.get_instruments(observatory=‘observatory_name’)
 
         # Now list the available data sets for one instrument.
-        cdas.get_datasets(observatory=‘observatory_name’,
-                          instrument=‘instrument_name’)
+        cdas.get_datasets(
+            observatory=‘observatory_name’, instrument=‘instrument_name’)
 
         # You can also list all of the datasets for an observatory.
         cdas.get_datasets(observatory=‘observatory_name’)
@@ -591,15 +591,13 @@ def list_remote_files(tag='', inst_id='', start=None, stop=None,
 
         fname = 'cnofs_vefi_bfield_1sec_{year:04d}{month:02d}{day:02d}_v05.cdf'
         supported_tags = {'dc_b': fname}
-        list_remote_files = \
-            functools.partial(nasa_cdaweb.list_remote_files,
-                              supported_tags=supported_tags)
+        list_remote_files = functools.partial(
+            nasa_cdaweb.list_remote_files, supported_tags=supported_tags)
 
         fname = 'cnofs_cindi_ivm_500ms_{year:4d}{month:02d}{day:02d}_v01.cdf'
         supported_tags = {'': fname}
-        list_remote_files = \
-            functools.partial(cdw.list_remote_files,
-                              supported_tags=supported_tags)
+        list_remote_files = functools.partial(
+            cdw.list_remote_files, supported_tags=supported_tags)
 
     """
     # Ensure the provided combination of tags are correct
