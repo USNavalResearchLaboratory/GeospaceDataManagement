@@ -56,8 +56,8 @@ Examples
 import datetime as dt
 import functools
 
-from GeospaceDataManagement.instruments.nasa_methods import cdaweb
 from GeospaceDataManagement.instruments.methods import general
+from GeospaceDataManagement.instruments.nasa_methods import cdaweb
 from GeospaceDataManagement.instruments.nasa_methods import general as nasa_gen
 from GeospaceDataManagement.instruments.nasa_methods import ses14
 from GeospaceDataManagement import utils
