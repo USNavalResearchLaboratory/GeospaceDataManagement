@@ -249,7 +249,7 @@ MAVEN SEP
 MGS MAG
 -------
 
-.. automodules:: GeospaceDataManagement.instruments.mgs_mag
+.. automodule:: GeospaceDataManagement.instruments.mgs_mag
    :members:
 
 .. _omni_hro:
@@ -440,15 +440,6 @@ General functions for the NASA MAVEN data.
 .. automodule:: GeospaceDataManagement.instruments.nasa_methods.maven
    :members:
 
-
-NASA MAVEN Methods
-^^^^^^^^^^^^^^^^^^
-
-General functions for the NASA MAVEN data.
-
-
-.. automodule:: GeospaceDataManagement.instruments.nasa_methods.maven
-   :members:
 
 
 NASA MGS Methods
