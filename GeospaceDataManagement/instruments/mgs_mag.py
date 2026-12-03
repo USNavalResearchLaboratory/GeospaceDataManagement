@@ -42,8 +42,8 @@ import functools
 
 from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments.nasa_methods import cdaweb
-from GeospaceDataManagement.instruments.nasa_methods import mgs
 from GeospaceDataManagement.instruments.nasa_methods import general as nasa_gen
+from GeospaceDataManagement.instruments.nasa_methods import mgs
 from GeospaceDataManagement.utils.io import load_netcdf
 
 # ----------------------------------------------------------------------------
