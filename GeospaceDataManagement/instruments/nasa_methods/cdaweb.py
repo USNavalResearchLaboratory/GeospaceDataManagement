@@ -493,7 +493,6 @@ def cdas_download(date_array, data_path, tag='', inst_id='',
         # You can also list all of the datasets for an observatory.
         cdas.get_datasets(observatory=‘observatory_name’)
 
-
     """
     # Get the list of remote files
     start = date_array[0]
@@ -762,6 +761,7 @@ def cdas_list_remote_files(tag='', inst_id='', start=None, stop=None,
         download_tags = {'': {'': 'CNOFS_CINDI_IVM_500MS'}}
         list_remote_files = functools.partial(cdw.cdas_list_remote_files,
                                               supported_tags=download_tags)
+
     """
     cdas = CdasWs()
     dataset = try_inst_dict(inst_id, tag, supported_tags)
