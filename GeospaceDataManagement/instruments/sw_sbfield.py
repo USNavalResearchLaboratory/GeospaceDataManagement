@@ -211,7 +211,9 @@ def list_files(tag='', inst_id='', data_path='', format_str=None):
                 # Ensure the end time does not extend past the number of
                 # possible days included based on the file's download time
                 fname = os.path.join(data_path, orig[1])
-                dend = dt.datetime.utcfromtimestamp(os.path.getctime(fname))
+                dend = gdm.utils.time.filter_datetime_input(
+                    dt.datetime.fromtimestamp(os.path.getctime(fname),
+                                              dt.timezone.utc))
                 dend = dend - pds.DateOffset(days=1)
                 if dend < iend:
                     iend = dend
