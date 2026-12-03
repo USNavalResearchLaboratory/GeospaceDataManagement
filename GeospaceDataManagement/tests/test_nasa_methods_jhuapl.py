@@ -1,32 +1,35 @@
 #!/usr/bin/env python
-# -*- coding: utf-8 -*-
 # Full license can be found in License.md
-# Full author list can be found in .zenodo.json file
-# DOI:10.5281/zenodo.3986131
+# Full author list can be found in CITATION.cff
+#
+# ----------------------------------------------------------------------------
+# Original Authors: pysat development team, (c) 2023 pysat
+#
+# Modified 2026+
+# This is a U.S. government work and not under copyright protection in the U.S.
 #
 # DISTRIBUTION STATEMENT A: Approved for public release. Distribution is
 # unlimited.
 # ----------------------------------------------------------------------------
-"""Unit tests for the JHU APL instrument methods."""
+"""Unit tests for the NASA JHU/APL instrument methods."""
 
 import datetime as dt
 import numpy as np
 import pandas as pds
-
 import pytest
 
-import pysat
-from pysatNASA.instruments.methods import jhuapl
+import GeospaceDataManagement as gdm
+from GeospaceDataManagement.instruments.nasa_methods import jhuapl
 
 
 class TestJHUAPL(object):
-    """Unit tests for `pysat.instrument.methods.jhuapl`."""
+    """Unit tests for the NASA JHU/APL methods."""
 
     def setup_method(self):
         """Set up the unit test environment for each method."""
 
-        self.test_inst = pysat.Instrument(
-            inst_module=pysat.instruments.pysat_ndtesting)
+        self.test_inst = gdm.Instrument(
+            inst_module=gdm.instruments.gdm_ndtesting)
         self.var_list = ["images", "variable_profiles"]
         self.out = None
         self.comp = None
@@ -44,7 +47,7 @@ class TestJHUAPL(object):
 
         if self.test_inst.empty:
             self.test_inst.load(
-                date=pysat.instruments.pysat_ndtesting._test_dates[''][''])
+                date=gdm.instruments.gdm_ndtesting._test_dates[''][''])
 
         # Create the common string for this time using `var`
         self.test_inst['YEAR{:s}'.format(self.var_list[0])] = np.full(
@@ -96,7 +99,7 @@ class TestJHUAPL(object):
                      for tval in self.test_inst.index]
 
         # Ensure the lists are equal
-        pysat.utils.testing.assert_lists_equal(self.out, self.comp)
+        gdm.utils.testing.assert_lists_equal(self.out, self.comp)
         return
 
     @pytest.mark.parametrize("clean_level", ['clean', 'dusty', 'dirty', 'none'])
@@ -123,32 +126,33 @@ class TestJHUAPL(object):
         # places
         for var in self.test_inst.variables:
             # Get the fill value for this variable
-            if var in self.test_inst.meta.keys():
-                self.comp = self.test_inst.meta[
-                    var, self.test_inst.meta.labels.fill_val]
+            if var in self.test_inst.variables:
+                if 'fill_val' in self.test_inst[var].attrs:
+                    self.comp = self.test_inst[var].attrs['fill_val']
 
-                try:
-                    isnan = True if np.isnan(self.comp) else False
-                except TypeError:
-                    isnan = False
+                    try:
+                        isnan = True if np.isnan(self.comp) else False
+                    except TypeError:
+                        isnan = False
 
-                if var in self.var_list and clean_level != 'none':
-                    # This variable will have been cleaned
-                    estr = "unmasked values in {:}".format(var)
-                    if isnan:
-                        assert np.isnan(self.test_inst[var][:, self.out[
-                            clean_level]].values).all(), estr
+                    if var in self.var_list and clean_level != 'none':
+                        # This variable will have been cleaned
+                        estr = "unmasked values in {:}".format(var)
+                        if isnan:
+                            assert np.isnan(self.test_inst[var][:, self.out[
+                                clean_level]].values).all(), estr
+                        else:
+                            assert np.all(self.test_inst[var][
+                                :, self.out[clean_level]].values
+                                          == self.comp), estr
                     else:
-                        assert np.all(
-                            self.test_inst[var][:, self.out[clean_level]].values
-                            == self.comp), estr
-                else:
-                    # This variable should not have any fill values
-                    estr = "masked values ({:}) in {:}".format(self.comp, var)
-                    if isnan:
-                        assert not np.isnan(
-                            self.test_inst[var].values).all(), estr
-                    else:
-                        assert not np.all(
-                            self.test_inst[var].values == self.comp), estr
+                        # This variable should not have any fill values
+                        estr = "masked values ({:}) in {:}".format(self.comp,
+                                                                   var)
+                        if isnan:
+                            assert not np.isnan(
+                                self.test_inst[var].values).all(), estr
+                        else:
+                            assert not np.all(
+                                self.test_inst[var].values == self.comp), estr
         return

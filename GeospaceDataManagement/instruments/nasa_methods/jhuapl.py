@@ -436,13 +436,14 @@ def clean_by_dqi(inst):
         # appropriate fill values if there are bad values
         if dqi_bad.any():
             for dat_var in dat_vars[dqi]:
-                fill_val = inst.meta[dat_var, inst.meta.labels.fill_val]
-                try:
-                    inst.data[dat_var].values[dqi_bad] = fill_val
-                except ValueError:
-                    # Try again with NaN, a bad fill value was set
-                    inst.data[dat_var].values[dqi_bad] = np.nan
-                    inst.data[dat_var].attrs['fill_val'] = np.nan
+                if 'fill_val' in inst[dat_var].attrs.keys():
+                    fill_val = inst[dat_var].attrs['fill_val']
+                    try:
+                        inst.data[dat_var].values[dqi_bad] = fill_val
+                    except ValueError:
+                        # Try again with NaN, a bad fill value was set
+                        inst.data[dat_var].values[dqi_bad] = np.nan
+                        inst.data[dat_var].attrs['fill_val'] = np.nan
     return
 
 
