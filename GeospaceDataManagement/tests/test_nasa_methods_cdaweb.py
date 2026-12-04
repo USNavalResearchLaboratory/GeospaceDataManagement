@@ -18,13 +18,14 @@ import logging
 import os
 import pandas as pds
 import pytest
-import requests
 import tempfile
 
 import GeospaceDataManagement as gdm
 from GeospaceDataManagement.utils import testing
 
 try:
+    import requests
+
     from GeospaceDataManagement.instruments.nasa_methods import cdaweb
     no_nasa = False
 except ImportError:
