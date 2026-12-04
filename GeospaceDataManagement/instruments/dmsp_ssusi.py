@@ -205,7 +205,13 @@ def list_files(tag='', inst_id='', data_path='', **kwargs):
                                            **kwargs))
 
     # Combine the outputs
-    out = pds.concat(out_list)
+    if len(out_list) == 0:
+        out = pds.Series(None)
+    elif len(out_list) == 1:
+        out = out_list[0]
+    else:
+        out = pds.concat(out_list)
+
     return out
 
 
