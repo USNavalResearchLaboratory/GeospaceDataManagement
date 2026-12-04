@@ -2137,6 +2137,9 @@ class Instrument(object):
             if ckey not in kwargs.keys():
                 kwargs[ckey] = self.kwargs['concat_data'][ckey]
 
+        if not 'data_vars' in kwargs.keys():
+            kwargs['data_vars'] = 'all'
+
         # Order the data to be concatenated in a list
         if not isinstance(new_data, list):
             new_data = [new_data]

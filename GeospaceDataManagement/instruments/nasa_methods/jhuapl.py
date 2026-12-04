@@ -322,7 +322,8 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
             inners = dict(inner_dat)
         else:
             # Concatenate with existing data
-            inners = {dim: xr.concat([inners[dim], inner_dat[dim]], dim=dim)
+            inners = {dim: xr.concat([inners[dim], inner_dat[dim]], dim=dim,
+                                     data_vars='all')
                       for dim in time_dims}
 
     # Update the meta data
@@ -501,7 +502,8 @@ def concat_data(inst, time_dims, new_data, combine_times=False, **kwargs):
             else:
                 # Concatenate with existing data
                 inners = {dim: xr.concat([inners[dim], inner_dat[dim]],
-                                         dim=dim) for dim in time_dims}
+                                         dim=dim, data_vars='all')
+                          for dim in time_dims}
 
         # Combine all time dimensions
         if inners is not None:
