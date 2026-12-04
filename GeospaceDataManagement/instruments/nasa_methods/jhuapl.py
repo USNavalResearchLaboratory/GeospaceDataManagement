@@ -231,10 +231,9 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
                        'PIERCEPOINT_DAY_SZA_AURORAL'])
         time_dims.append('time_auroral')
         rename_dims['nAlongDayAur'] = 'time_auroral'
-        if name == 'guvi':
-            rename_dims['nCrossDay'] = 'nCross'
-            rename_dims['nCrossNight'] = 'nCross'
-        else:
+        rename_dims['nCrossDay'] = 'nCross'
+        rename_dims['nCrossNight'] = 'nCross'
+        if name == 'ssusi':
             time_dims.append('time_night')
             rename_dims['nAlongNight'] = 'time_night'
     elif tag == 'sdr-spectrograph':
