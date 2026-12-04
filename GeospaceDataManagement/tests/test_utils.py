@@ -13,6 +13,7 @@
 # ----------------------------------------------------------------------------
 """Tests the GeospaceDataManagement utils core functions."""
 
+import copy
 from importlib import reload
 import inspect
 import numpy as np
@@ -702,5 +703,85 @@ class TestMappedValue(object):
 
         for val in self.data_vals:
             assert val.upper() == utils.get_mapped_value(val, str.upper)
+
+        return
+
+
+class TestXarrayUtils(object):
+    """Unit tests for the Xarray utilities."""
+
+    def setup_method(self):
+        """Create a testing environment."""
+
+        # Create an instrument object that has a meta with some
+        # variables allowed to be nan within metadata when exporting.
+        self.testInst = gdm.Instrument('gdm', 'ndtesting', num_samples=5)
+        self.testInst.load(date=self.testInst.inst_module._test_dates[''][''])
+        self.epoch_name = 'time'
+
+        return
+
+    def teardown_method(self):
+        """Clean up the test environment."""
+
+        del self.testInst, self.epoch_name
+        return
+
+    @pytest.mark.parametrize('time_label', ['time', 'wrong_time'])
+    def test_xarray_vars_no_time(self, time_label):
+        """Test `xarray_vars_no_time`.
+
+        Parameters
+        ----------
+        time_label : str
+            Label for datetime data.
+
+        """
+
+        if time_label == 'time':
+            var_list = utils.xarray_vars_no_time(self.testInst.data,
+                                                 time_label=time_label)
+        else:
+            with pytest.raises(ValueError) as verr:
+                var_list = utils.xarray_vars_no_time(self.testInst.data,
+                                                     time_label=time_label)
+            estr = ''.join(["Didn't find time dimension ", time_label])
+            assert str(verr).find(estr)
+            return
+
+        xarray_vars = self.testInst.data.variables
+        for var in var_list:
+            assert var in xarray_vars
+
+        # Confirm 'time' not present
+        assert 'time' not in var_list
+
+        assert len(xarray_vars) == len(var_list) + 1
+
+        return
+
+    def test_xarray_all_vars(self):
+        """Test `xarray_all_vars`."""
+
+        # Get all variables
+        var_list = utils.xarray_all_vars(self.testInst.data)
+
+        # Get data variables
+        xvars = list(self.testInst.data.data_vars.keys())
+        utils.testing.assert_list_contains(xvars, var_list)
+
+        # Get/test coordinate variables
+        xcoords = list(self.testInst.data.coords.keys())
+        utils.testing.assert_list_contains(xcoords, var_list)
+
+        # Get/test dimension variables
+        xdims = list(self.testInst.data.sizes.keys())
+        utils.testing.assert_list_contains(xdims, var_list)
+
+        # Test uniqueness
+        vars_copy = copy.deepcopy(var_list)
+        for var in var_list:
+            vars_copy.pop(0)
+            assert var not in vars_copy, 'List not unique.'
 
         return

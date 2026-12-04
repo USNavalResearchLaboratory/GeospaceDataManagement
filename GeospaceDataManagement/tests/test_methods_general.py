@@ -25,15 +25,6 @@ from GeospaceDataManagement.instruments.methods import general as gen
 from GeospaceDataManagement.utils import testing
 
 
-def test_filename_creator():
-    """Test the `filename_creator` placeholder."""
-
-    testing.eval_bad_input(gen.filename_creator, NotImplementedError,
-                           'This feature has not been implemented yet',
-                           input_args=[0.0])
-    return
-
-
 class TestListFiles(object):
     """Unit tests for `gdm.instrument.methods.general.list_files`."""
 

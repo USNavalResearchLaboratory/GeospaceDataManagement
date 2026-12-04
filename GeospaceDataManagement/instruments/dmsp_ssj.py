@@ -44,8 +44,8 @@ tag
 inst_id
     'f11'
 
-Example
--------
+Examples
+--------
 ::
 
     import GeospaceDataManagement as gdm

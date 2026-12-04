@@ -14,7 +14,6 @@
 
 import copy
 import datetime as dt
-from functools import partial
 import numpy as np
 import os
 import weakref
@@ -22,7 +21,6 @@ import weakref
 import pandas as pds
 
 import GeospaceDataManagement as gdm  # Needed to access gdm.params
-from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.utils import files as futils
 from GeospaceDataManagement.utils import NetworkLock
 from GeospaceDataManagement.utils.time import filter_datetime_input
@@ -766,22 +764,6 @@ class Files(object):
                                        data_path=path,
                                        format_str=self.file_format,
                                        **kwarg_inputs)
-
-            # Check if `list_files_rtn` is actually returning filename or a
-            # dict to be passed to filename creator function
-            if isinstance(new_files, dict):
-                self.list_files_creator = partial(general.filename_creator,
-                                                  **new_files)
-
-                # Instrument iteration methods require a date range.
-                self.start_date = filter_datetime_input(new_files['start_date'])
-                self.stop_date = filter_datetime_input(new_files['stop_date'])
-
-                # To really support iteration, we may need to create a generator
-                # function that'll create a fake list of files as needed.
-                # It would have to function in place of self.files. Is
-                # there truly a point to this?
-                return
 
             if new_files is None:
                 new_files = pds.Series([], dtype='string')

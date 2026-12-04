@@ -1,0 +1,118 @@
+#!/usr/bin/env python
+# Full license can be found in License.md
+# Full author list can be found in CITATION.cff
+#
+# ----------------------------------------------------------------------------
+# Original Authors: pysat development team, (c) 2023 pysat
+#
+# Modified 2026+
+# This is a U.S. government work and not under copyright protection in the U.S.
+#
+# DISTRIBUTION STATEMENT A: Approved for public release. Distribution is
+# unlimited.
+# ----------------------------------------------------------------------------
+"""The NASA DE2 FPI instrument.
+
+Supports the Fabry-Perot Interferometer (FPI) instrument on Dynamics Explorer 2
+(DE2).
+
+From CDAWeb:
+
+The Fabry-Perot Interferometer (FPI) was a high-resolution remote sensing
+instrument designed to measure the thermospheric temperature, meridional wind,
+and density of the following metastable atoms: atomic oxygen (singlet S and D)
+and the 2P state of ionic atomic oxygen. The FPI performed a wavelength analysis
+on the light detected from the thermospheric emission features by spatially
+scanning the interference fringe plane with a multichannel array detector. The
+wavelength analysis characterized the Doppler line profile of the emitting
+species. A sequential altitude scan performed by a commandable horizon scan
+mirror provided a cross-sectional view of the thermodynamic and dynamic state of
+the thermosphere below the DE 2 orbit. The information obtained from this
+investigation was used to study the dynamic response of the thermosphere to the
+energy sources caused by magnetospheric electric fields and the absorption of
+solar ultraviolet light in the thermosphere. The instrument was based on the
+visible airglow experiment (VAE) used in the AE program. The addition of a
+scanning mirror, the Fabry-Perot etalon, an image plane detector, and a
+calibration lamp were the principal differences. Interference filters isolated
+lines at (in Angstroms) 5577, 6300, 7320, 5896, and 5200. The FPI had a field of
+view of 0.53 deg (half-cone angle). More details are found in P. B. Hays et al.,
+Space Sci. Instrum., v. 5, n. 4, p. 395, 1981. From February 16, 1982 to
+September 11, 1982 the DE satellite was inverted and the FPI measured galactic
+emissions.
+
+Properties
+----------
+platform
+    'de2'
+name
+    'fpi'
+tag
+    None Supported
+inst_id
+    None Supported
+
+
+Warnings
+--------
+- Currently no cleaning routine.
+
+
+References
+----------
+Hays, P B, Killeen, T L, and Kennedy, B C. "Fabry-Perot interferometer on
+Dynamics Explorer". Space Sci. Instrum., 5, 395-416, 1981.
+
+"""
+
+import datetime as dt
+import functools
+
+from GeospaceDataManagement.instruments.methods import general
+from GeospaceDataManagement.instruments.nasa_methods import cdaweb
+from GeospaceDataManagement.instruments.nasa_methods import de2
+from GeospaceDataManagement.instruments.nasa_methods import general as nasa_gen
+
+# ----------------------------------------------------------------------------
+# Instrument attributes
+
+platform = 'de2'
+name = 'fpi'
+tags = {'': '8 s cadence Fabry-Perot Interferometer data'}
+inst_ids = {'': [tag for tag in tags.keys()]}
+
+# ----------------------------------------------------------------------------
+# Instrument test attributes
+
+_test_dates = {'': {tag: dt.datetime(1983, 1, 1) for tag in tags.keys()}}
+
+# ----------------------------------------------------------------------------
+# Instrument methods
+
+
+# Use standard init routine
+init = functools.partial(nasa_gen.init, module=de2, name=name)
+
+# Use default clean
+clean = nasa_gen.clean
+
+# ----------------------------------------------------------------------------
+# Instrument functions
+#
+# Use the default CDAWeb and pysat methods
+
+# Set the list_files routine
+fname = 'de2_neutral8s_fpi_{year:04d}{month:02d}{day:02d}_v{version:02d}.cdf'
+supported_tags = {'': {'': fname}}
+list_files = functools.partial(general.list_files,
+                               supported_tags=supported_tags)
+
+# Use the default CDAWeb method
+load = cdaweb.load
+
+# Support download routine
+download_tags = {'': {'': 'DE2_NEUTRAL8S_FPI'}}
+download = functools.partial(cdaweb.cdas_download, supported_tags=download_tags)
+
+# Support listing files currently on CDAWeb
+list_remote_files = functools.partial(cdaweb.cdas_list_remote_files,
+                                      supported_tags=download_tags)

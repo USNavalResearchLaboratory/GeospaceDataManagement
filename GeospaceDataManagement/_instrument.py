@@ -2058,8 +2058,8 @@ class Instrument(object):
     @property
     def vars_no_time(self):
         """List of variables for the loaded data, excluding time index."""
-        return gdm.utils.io.xarray_vars_no_time(self.data,
-                                                time_label=self.index.name)
+        return gdm.utils.xarray_vars_no_time(self.data,
+                                             time_label=self.index.name)
 
     def copy(self):
         """Create a deep copy of the entire Instrument object.
@@ -2136,6 +2136,9 @@ class Instrument(object):
         for ckey in self.kwargs['concat_data'].keys():
             if ckey not in kwargs.keys():
                 kwargs[ckey] = self.kwargs['concat_data'][ckey]
+
+        if 'data_vars' not in kwargs.keys():
+            kwargs['data_vars'] = 'all'
 
         # Order the data to be concatenated in a list
         if not isinstance(new_data, list):
