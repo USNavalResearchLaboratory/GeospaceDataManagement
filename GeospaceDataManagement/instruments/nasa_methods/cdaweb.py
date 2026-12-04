@@ -716,7 +716,8 @@ def list_remote_files(tag='', inst_id='', start=None, stop=None,
 
 
 def cdas_list_remote_files(tag='', inst_id='', start=None, stop=None,
-                           supported_tags=None, series_out=True):
+                           supported_tags=None, series_out=True, retry=5,
+                           sleep_sec=10):
     """Return a list of every file for chosen remote data.
 
     Parameters
@@ -738,6 +739,10 @@ def cdas_list_remote_files(tag='', inst_id='', start=None, stop=None,
     series_out : bool
         boolean to determine output type. True for pandas series of file names,
         and False for a list of the full web address. (default=True)
+    retry : int
+        Number of retries for accessing Madrigal (default=5)
+    sleep_sec : int
+        Number of seconds to sleep before retrying a Madrigal call (default=10)
 
     Returns
     -------
@@ -780,7 +785,21 @@ def cdas_list_remote_files(tag='', inst_id='', start=None, stop=None,
     # cdasws needs a time for the stop date.
     stop += dt.timedelta(seconds=86399)
 
-    og_files = cdas.get_original_files(dataset=dataset, start=start, end=stop)
+    og_files = None
+    emsg = ''
+    for iretry in range(retry):
+        try:
+            og_files = cdas.get_original_files(dataset=dataset, start=start,
+                                               end=stop)
+            break
+        except Exception as err:
+            if iretry + 1 < retry:
+                sleep(sleep_sec)
+            emsg = str(err)
+
+    if og_files is None:
+        raise ValueError(''.join(['unable to connect to CDAS after ',
+                                  '{:} tries: {:}'.format(retry, emsg)]))
 
     if og_files[1] is None:
         file_list = pds.Series(dtype=str) if series_out else []
