@@ -49,10 +49,18 @@ test_instruments = generate_instrument_list(inst_loc=gdm.instruments,
                                             user_info=user_info, subset='test')
 mad_instruments = generate_instrument_list(inst_loc=gdm.instruments,
                                            subset='madrigal')
+nasa_instruments = generate_instrument_list(inst_loc=gdm.instruments,
+                                            subset='nasa')
 sw_instruments = generate_instrument_list(inst_loc=gdm.instruments, subset='sw')
 
-no_sw = False if len(sw_instruments['names']) > 0 else True
 no_mad = False if len(mad_instruments['names']) > 0 else True
+no_nasa = False if len(nasa_instruments['names']) > 0 else True
+
+# Assume we are only testing one group of instruments at a time
+if no_nasa:
+    no_sw = False if len(sw_instruments['names']) > 0 else True
+else:
+    no_sw = True
 
 if not no_mad:
     # Need to update the user info to include the Madrigal Instruments as
@@ -63,6 +71,13 @@ if not no_mad:
 instruments = clslib.InstLibTests.initialize_test_package(
     clslib.InstLibTests, inst_loc=gdm.instruments, user_info=user_info,
     inst_subset='all')
+
+if not no_nasa and no_sw:
+    # Remove the space weather instruments from testing, as the dependencies
+    # for this subset of instruments are contained within the NASA dependencies
+    for gkey in instruments.keys():
+        for sw_inst in sw_instruments[gkey]:
+            instruments[gkey].pop(instruments[gkey].index(sw_inst))
 
 # Build a custom list of COSMIC gps instruments. These require custom
 # binning tests that are not used for other instruments.
