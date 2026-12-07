@@ -185,9 +185,9 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
     pandas_format : bool
         False for xarray format, True for pandas (default=False)
     strict_dim_check : bool
-        Used for xarray data (`pandas_format` is False). If True, warn the user
-        that the desired epoch, 'TIME_DAY', is not present as a dimension in the
-        NetCDF file.  If False, no warning is raised. (default=True)
+        Used for xarray data. If True, warn the user that the desired epoch,
+        'TIME_DAY', is not present as a dimension in the NetCDF file.  If False,
+        no warning is raised. (default=True)
     combine_times : bool
         For SDR data, optionally combine the different datetime coordinates
         into a single time coordinate (default=False)
@@ -388,7 +388,7 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
                                                  "LBHlong", "?"]})
 
         # Ensure the data is ordered correctly
-        data = data.sortby('time')
+        data = data.sortby(['time', 'time_auroral', 'time_night'])
 
     return data
 
