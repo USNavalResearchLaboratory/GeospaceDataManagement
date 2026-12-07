@@ -167,8 +167,6 @@ def load(fnames, tag='', inst_id='', keep_original_names=False):
     """
     # Load the data from the NetCDF file
     data = gdm.utils.io.load_netcdf(fnames, epoch_name='Epoch',
-                                    drop_meta_labels=['Valid_Max', 'Valid_Min',
-                                                      '_FillValue'],
                                     decode_times=False)
 
     # xarray can't merge if variable and dim names are the same

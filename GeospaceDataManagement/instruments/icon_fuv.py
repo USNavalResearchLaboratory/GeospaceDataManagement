@@ -154,11 +154,7 @@ def load(fnames, tag='', inst_id='', keep_original_names=False):
         inst.load(2020, 1)
 
     """
-    drop_labels = ['Valid_Max', 'Valid_Min', 'Valid_Range', 'SCALETYP',
-                   'TYPE', 'CONTENT']
-
     data = gdm.utils.io.load_netcdf(fnames, epoch_name='Epoch',
-                                    drop_meta_labels=drop_labels,
                                     decode_times=False)
     icon.filter_fuv_metadata(data)
 

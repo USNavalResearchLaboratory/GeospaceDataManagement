@@ -222,8 +222,7 @@ def load(fnames, tag='', inst_id='', keep_original_names=False):
         inst.load(2020, 1)
 
     """
-    data = gdm.utils.io.load_netcdf(fnames, epoch_name='Epoch',
-                                    drop_meta_labels=['Valid_Max', 'Valid_Min'])
+    data = gdm.utils.io.load_netcdf(fnames, epoch_name='Epoch')
 
     icon.filter_ivm_metadata(data)
 

@@ -192,6 +192,10 @@ def filter_euv_metadata(data):
             data[var].attrs['plot'] = data[var].attrs['FieldNam']
             del data[var].attrs['FieldNam']
 
+        for dlabel in ['Valid_Max', 'Valid_Min', '_FillValue']:
+            if dlabel in data[var].attrs:
+                del data[var].attrs[dlabel]
+
     return
 
 
@@ -230,6 +234,11 @@ def filter_fuv_metadata(data):
         if 'Var_Notes' in data[var].attrs.keys():
             data[var].attrs['Var_Notes'] = ' '.join(gdm.utils.listify(
                 data[var].attrs['Var_Notes']))
+
+        for dlabel in ['Valid_Max', 'Valid_Min', '_FillValue', 'Valid_Range',
+                       'SCALETYP', 'TYPE', 'CONTENT']:
+            if dlabel in data[var].attrs:
+                del data[var].attrs[dlabel]
     return
 
 
@@ -255,6 +264,10 @@ def filter_ivm_metadata(data):
         if 'Var_Notes' in data[var].attrs.keys():
             data[var].attrs['Var_Notes'] = ' '.join(gdm.utils.listify(
                 data[var].attrs['Var_Notes']))
+
+        for dlabel in ['Valid_Max', 'Valid_Min']:
+            if dlabel in data[var].attrs:
+                del data[var].attrs[dlabel]
     return
 
 
@@ -286,4 +299,8 @@ def filter_mighti_metadata(data):
             data[var].attrs['Var_Notes'] = ' '.join(gdm.utils.listify(
                 data[var].attrs['Var_Notes']))
 
+        for dlabel in ['Valid_Max', 'Valid_Min', 'Valid_Range', '_Fillvalue',
+                       'ScaleTyp']:
+            if dlabel in data[var].attrs:
+                del data[var].attrs[dlabel]
     return
