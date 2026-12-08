@@ -227,7 +227,7 @@ def filter_fuv_metadata(data):
     meta_translation = {'FieldNam': 'plot', 'LablAxis': 'axis',
                         'FIELDNAM': 'plot', 'LABLAXIS': 'axis',
                         'Bin_Location': 'bin_loc'}
-    gdm.utils.meta(data, meta_translation)
+    gdm.utils.meta.rename_meta_labels(data, meta_translation)
 
     # Deal with string arrays
     for var in data.data_vars.keys():
@@ -253,7 +253,7 @@ def filter_ivm_metadata(data):
     """
     meta_translation = {'FieldNam': 'plot', 'LablAxis': 'axis',
                         'ScaleTyp': 'scale', '_FillValue': 'FillVal'}
-    gdm.utils.meta(data, meta_translation)
+    gdm.utils.meta.rename_meta_labels(data, meta_translation)
 
     if 'ICON_L27_UTC_Time' in data.data_vars.keys():
         data['ICON_L27_UTC_Time'].attrs['ValidMax'] = np.inf
@@ -284,7 +284,7 @@ def filter_mighti_metadata(data):
                         'FIELDNAM': 'plot', 'LABLAXIS': 'axis',
                         'Bin_Location': 'bin_loc',
                         'Bin_location': 'bin_loc'}
-    gdm.utils.meta(data, meta_translation)
+    gdm.utils.meta.rename_meta_labels(data, meta_translation)
 
     # Deal with fill values
     var_list = ['ICON_L22_UTC_Time', 'ICON_L21_Top_Layer_Model',
