@@ -99,7 +99,7 @@ _test_load_opt = {jj: {kk: {'keep_original_names': True} for kk in inst_ids[jj]}
 
 # Use standard init routine
 init = functools.partial(nasa_gen.init, module=icon, name=name)
-preprocess = functools.partial(icon.preprocess, 'preamble')
+preprocess = functools.partial(icon.preprocess, target='preamble')
 
 
 def clean(self):

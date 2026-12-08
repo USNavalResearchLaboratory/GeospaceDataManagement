@@ -84,7 +84,7 @@ _test_load_opt = {'': {'': {'keep_original_names': True}}}
 
 # Use standard init routine
 init = functools.partial(nasa_gen.init, module=icon, name=name)
-preprocess = functools.partial(icon.preprocess, 'ICON_L26_')
+preprocess = functools.partial(icon.preprocess, target='ICON_L26_')
 
 
 def clean(self):

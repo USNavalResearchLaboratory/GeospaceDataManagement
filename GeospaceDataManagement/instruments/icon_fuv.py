@@ -86,7 +86,7 @@ _new_tests = {inst_id: {tag: False for tag in tags.keys()}
 
 # Use standard init routine
 init = functools.partial(nasa_gen.init, module=icon, name=name)
-preprocess = functools.partial(icon.preprocess, 'preamble')
+preprocess = functools.partial(icon.preprocess, target='preamble')
 clean = general.clean_warn
 
 # ----------------------------------------------------------------------------
