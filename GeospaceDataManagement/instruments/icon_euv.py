@@ -169,9 +169,19 @@ def load(fnames, tag='', inst_id='', keep_original_names=False):
     data = gdm.utils.io.load_netcdf(fnames, epoch_name='Epoch',
                                     decode_times=False)
 
+    # Fix the covariance to not have duplicate dimensions
+    data['ICON_L26_Model_Covariance'] = (
+        ('time', 'Model', 'Model_Dim2'),
+        data['ICON_L26_Model_Covariance'].values,
+        data['ICON_L26_Model_Covariance'].attrs)
+
+    # Assign coordinates
+    data = data.assign_coords({ckey: data[ckey] for ckey in ['Model', 'Vectors',
+                                                             'Input_Data']})
+
     # xarray can't merge if variable and dim names are the same
-    if 'Altitude' in data.dims:
-        data = data.rename_dims(dims_dict={'Altitude': 'Alt'})
+    rename_dict = {'Altitude': 'Alt', 'Model': 'Model_Dim1'}
+    data = data.rename_dims(dims_dict=rename_dict)
 
     # Reformat the meta data
     icon.filter_euv_metadata(data)
