@@ -740,9 +740,9 @@ def cdas_list_remote_files(tag='', inst_id='', start=None, stop=None,
         boolean to determine output type. True for pandas series of file names,
         and False for a list of the full web address. (default=True)
     retry : int
-        Number of retries for accessing Madrigal (default=5)
+        Number of retries for accessing CDAWeb (default=5)
     sleep_sec : int
-        Number of seconds to sleep before retrying a Madrigal call (default=10)
+        Number of seconds to sleep before retrying a CDAWeb call (default=10)
 
     Returns
     -------
