@@ -147,7 +147,7 @@ def load(fnames, tag='', inst_id='', keep_original_names=False):
     Returns
     -------
     data : xr.Dataset
-        An xarray Dataset with data prepared for the pysat.Instrument
+        An xarray Dataset with data and meta data
 
     Notes
     -----
