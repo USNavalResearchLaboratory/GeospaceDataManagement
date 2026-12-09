@@ -24,6 +24,8 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   - Updated redirecting links
   - Added more tutorials
   - Added material to facilitate publishing on RTDs
+* MAINT:
+  - Updated minimum supported versions
 
 [0.0.2] - 2026-10-02
 --------------------
