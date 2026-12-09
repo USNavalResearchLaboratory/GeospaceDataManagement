@@ -1636,15 +1636,9 @@ class Instrument(object):
                      np.int8: 'i1', np.uint64: 'u8', np.uint32: 'u4',
                      np.uint16: 'u2', np.uint8: 'u1', np.float64: 'f8',
                      np.float32: 'f4', np.datetime64: 'i8'}
-
-        try:
-            str_types = [str, np.str_, np.bytes_, np.dtypes.StrDType,
-                         np.dtypes.StringDType, np.dtypes.BytesDType,
-                         pds.StringDtype]
-        except AttributeError:
-            # TODO(#1) np.dtypes not introduced until somewhere around
-            #  numpy version 1.25
-            str_types = [str, np.str_, np.bytes_, pds.StringDtype]
+        str_types = [str, np.str_, np.bytes_, np.dtypes.StrDType,
+                     np.dtypes.StringDType, np.dtypes.BytesDType,
+                     pds.StringDtype]
 
         if isinstance(coltype, np.dtype):
             var_type = coltype.kind + str(coltype.itemsize)

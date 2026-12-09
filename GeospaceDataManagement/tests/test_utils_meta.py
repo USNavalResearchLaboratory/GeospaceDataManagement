@@ -91,13 +91,9 @@ class TestUpdateFill(object):
         inst.load(date=self.ref_time)
 
         # Ensure there are fill values to check for strings and numbers
-        # TODO(#1) Remove try/except after numpy >= 1.25
-        try:
-            str_types = [str, np.str_, np.bytes_, np.dtypes.StrDType,
-                         np.dtypes.StringDType, np.dtypes.BytesDType,
-                         pds.StringDtype]
-        except AttributeError:
-            str_types = [str, np.str_, np.bytes_, pds.StringDtype]
+        str_types = [str, np.str_, np.bytes_, np.dtypes.StrDType,
+                     np.dtypes.StringDType, np.dtypes.BytesDType,
+                     pds.StringDtype]
 
         str_vars = [var for var in inst.variables
                     if self.fill_label in inst[var].attrs
