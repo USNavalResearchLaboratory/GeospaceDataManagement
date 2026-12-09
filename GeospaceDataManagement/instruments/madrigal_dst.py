@@ -65,7 +65,6 @@ platform = 'madrigal'
 name = 'dst'
 tags = {'': ''}
 inst_ids = {'': list(tags.keys())}
-pandas_format = True
 
 # Madrigal tags and limits
 madrigal_inst_code = 212

@@ -79,8 +79,6 @@ name = 'ssj'
 tags = {'abi': 'Midnight Auroral Boundary Index'}
 inst_ids = {'': [tag for tag in tags.keys()]}
 
-pandas_format = True
-
 # Madrigal tags
 madrigal_inst_code = 180
 madrigal_tag = {'': {'abi': '17110'}}

@@ -69,8 +69,6 @@ tags = {'day': 'Level 2 daytime O/N2',
         'night': 'Level 2 nighttime O profile'}
 inst_ids = {'': ['day', 'night']}
 
-pandas_format = False
-
 # ----------------------------------------------------------------------------
 # Instrument test attributes
 
