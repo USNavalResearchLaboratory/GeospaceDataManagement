@@ -133,7 +133,7 @@ def preprocess(self, target, keep_original_names=False):
     """
 
     if not keep_original_names:
-        if target == 'preabmle':
+        if target == 'preamble':
             remove_preamble(self)
         else:
             general.remove_leading_text(self, target=target)
@@ -160,6 +160,7 @@ def remove_preamble(inst):
                               'ICON_L23_'],
               'day': 'ICON_L24_',
               'night': 'ICON_L25_'}
+
     general.remove_leading_text(inst, target=target[inst.tag])
 
     return
