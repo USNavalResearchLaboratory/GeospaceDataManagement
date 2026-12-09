@@ -35,8 +35,8 @@ Warnings
 - The cleaning parameters for the instrument are still under development.
 - Only supports level-2 data.
 
-Example
--------
+Examples
+--------
 ::
 
     import GeospaceDataManagement as gdm
