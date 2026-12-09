@@ -309,7 +309,7 @@ def rename_meta_labels(data, meta_translation, variables=None):
     """
     # Initialize the variable list
     if variables is None:
-        variables = gdm.utils.xarray_all_vars()
+        variables = gdm.utils.xarray_all_vars(data)
 
     # Cycle through the desired variables and update the meta data labels
     for var in variables:
