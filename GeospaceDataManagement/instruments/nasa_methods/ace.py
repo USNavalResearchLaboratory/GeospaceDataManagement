@@ -72,6 +72,7 @@ def load(fnames, tag='', inst_id='', **kwargs):
     """
     # Define more GeospaceDataManagement standard meta labels
     data = cdaweb.load_xarray(fnames, tag=tag, inst_id=inst_id,
+                              epoch_name='Epoch',
                               drop_dims=['dim_empty', 'dim0', 'unit_time'])
 
     return data
