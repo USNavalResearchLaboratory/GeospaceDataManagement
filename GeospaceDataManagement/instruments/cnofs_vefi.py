@@ -73,7 +73,6 @@ doi:10.1016/j.jastp.2004.07.030.
 
 import datetime as dt
 import functools
-import numpy as np
 
 from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments.nasa_methods import cdaweb

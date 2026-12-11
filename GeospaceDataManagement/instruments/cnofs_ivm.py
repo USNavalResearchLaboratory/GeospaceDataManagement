@@ -70,7 +70,6 @@ A08324, doi:10.1029/2009JA015051.
 
 import datetime as dt
 import functools
-
 import numpy as np
 
 from GeospaceDataManagement.instruments.methods import general
