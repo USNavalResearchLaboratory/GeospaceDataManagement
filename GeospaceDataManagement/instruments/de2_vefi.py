@@ -99,7 +99,7 @@ list_files = functools.partial(general.list_files,
 
 
 # Set the load routine
-load = cdaweb.load
+load = cdaweb.load_xarray
 
 # Set the download routine
 download_tags = {'': {'ac': 'DE2_AC500MS_VEFI', 'dca': 'DE2_DCA500MS_VEFI'}}

@@ -102,7 +102,7 @@ list_files = functools.partial(general.list_files,
                                supported_tags=supported_tags)
 
 # Set the load routine
-load = cdaweb.load
+load = cdaweb.load_xarray
 
 # Set the download routine
 download_tags = {'': {'': 'DE2_PLASMA500MS_LANG'}}

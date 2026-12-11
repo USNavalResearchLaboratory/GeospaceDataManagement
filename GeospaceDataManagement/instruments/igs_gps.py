@@ -134,7 +134,7 @@ list_files = functools.partial(general.list_files,
                                supported_tags=supported_tags)
 
 # Set the load routine
-load = cdaweb.load
+load = cdaweb.load_xarray
 
 # Set the download routine
 download = functools.partial(cdaweb.cdas_download, supported_tags=cdas_labels)

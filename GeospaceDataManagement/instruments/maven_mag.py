@@ -95,4 +95,4 @@ list_remote_files = functools.partial(cdaweb.cdas_list_remote_files,
                                       supported_tags=download_tags)
 
 # Set the load routine
-load = functools.partial(cdaweb.load, epoch_name='epoch')
+load = functools.partial(cdaweb.load_xarray, epoch_name='epoch')
