@@ -210,17 +210,11 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
     load_time = 'TIME_DAY'
     time_vars = ['YEAR_DAY', 'DOY_DAY', 'TIME_EPOCH_DAY', 'YEAR_NIGHT',
                  'DOY_NIGHT', 'TIME_NIGHT', 'TIME_EPOCH_NIGHT']
-    coords = ['PIERCEPOINT_NIGHT_LATITUDE', 'PIERCEPOINT_NIGHT_LONGITUDE',
-              'PIERCEPOINT_NIGHT_ALTITUDE', 'PIERCEPOINT_NIGHT_SZA',
-              'PIERCEPOINT_DAY_LATITUDE', 'PIERCEPOINT_DAY_LONGITUDE',
-              'PIERCEPOINT_DAY_ALTITUDE', 'PIERCEPOINT_DAY_SZA']
+    coords = ['PIERCEPOINT_NIGHT_ALTITUDE', 'PIERCEPOINT_DAY_LATITUDE',
+              'PIERCEPOINT_DAY_LONGITUDE', 'PIERCEPOINT_DAY_ALTITUDE']
     time_dims = ['time']
-    if name == 'guvi':
-        rename_dims = {'nAlongDay': 'nAlong', 'nAlongNight': 'nAlong'}
-        swap_dims = {'nAlong': 'time'}
-    else:
-        rename_dims = {}
-        swap_dims = {'nAlongDay': 'time'}
+    rename_dims = {}
+    swap_dims = {'nAlongDay': 'time'}
 
     if tag in ['sdr-imaging', 'sdr-disk', 'sdr2-disk']:
         time_vars.extend(["YEAR_DAY_AURORAL", "DOY_DAY_AURORAL",
@@ -228,19 +222,23 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
         coords.extend(['PIERCEPOINT_DAY_LATITUDE_AURORAL',
                        'PIERCEPOINT_DAY_LONGITUDE_AURORAL',
                        'PIERCEPOINT_DAY_ALTITUDE_AURORAL',
-                       'PIERCEPOINT_DAY_SZA_AURORAL'])
+                       'PIERCEPOINT_DAY_SZA_AURORAL', 'PIERCEPOINT_NIGHT_SZA',
+                        'PIERCEPOINT_NIGHT_LONGITUDE',
+                       'PIERCEPOINT_NIGHT_LATITUDE'])
         time_dims.append('time_auroral')
         rename_dims['nAlongDayAur'] = 'time_auroral'
         rename_dims['nCrossDay'] = 'nCross'
         rename_dims['nCrossNight'] = 'nCross'
-        if name == 'ssusi':
-            time_dims.append('time_night')
-            rename_dims['nAlongNight'] = 'time_night'
+
+        time_dims.append('time_night')
+        rename_dims['nAlongNight'] = 'time_night'
     elif tag == 'sdr-spectrograph':
         coords.extend(['PIERCEPOINT_NIGHT_ZENITH_ANGLE',
                        'PIERCEPOINT_NIGHT_SAZIMUTH',
                        'PIERCEPOINT_DAY_ZENITH_ANGLE',
-                       'PIERCEPOINT_DAY_SAZIMUTH'])
+                       'PIERCEPOINT_DAY_SAZIMUTH',
+                       'PIERCEPOINT_DAY_ZENITH_ANGLE',
+                       'PIERCEPOINT_NIGHT_ZENITH_ANGLE'])
 
         if inst_id == 'low_res':
             time_vars.extend(["YEAR_GAIM_DAY", "DOY_GAIM_DAY", "TIME_GAIM_DAY",
@@ -330,9 +328,19 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
         # Update the fill value, using information from the global header
         sdata[var].attrs['fill_val'] = sdata.attrs['NO_DATA_IN_BIN_VALUE']
 
+    # Initialize a list of time dimensions to sort by
+    sort_times = ['time']
+
     # Add metadata for 'time_auroral' and 'nCross' variables
-    sdata['time_auroral'].attrs['desc'] = 'Auroral time index'
-    sdata['nCross'].attrs['desc'] = 'Number of cross-track observations'
+    if 'time_auroral' in sdata:
+        sdata['time_auroral'].attrs['desc'] = 'Auroral time index'
+        sort_times.append('time_auroral')
+
+    if 'time_night' in sdata:
+        sort_times.append('time_night')
+
+    if 'nCross' in sdata:
+        sdata['nCross'].attrs['desc'] = 'Number of cross-track observations'
 
     # Combine all time dimensions
     if inners is not None:
@@ -388,7 +396,7 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
                                                  "LBHlong", "?"]})
 
         # Ensure the data is ordered correctly
-        data = data.sortby(['time', 'time_auroral', 'time_night'])
+        data = data.sortby(sort_times)
 
     return data
 
