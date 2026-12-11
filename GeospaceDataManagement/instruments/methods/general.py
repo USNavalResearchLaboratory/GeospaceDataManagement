@@ -278,3 +278,45 @@ def clean_warn(self):
                             self.platform, self.name)))
 
     return
+
+
+def distinguish_duplicate_times(data, epoch_name='time', time_inc_unit="us"):
+    """Adjust a time series to be unique by adding an increment to duplicates.
+
+    Parameters
+    ----------
+    data : xr.Dataset
+        Data set
+    epoch_name : str
+        Data key for the time index (default='time')
+    time_inc_unit : str
+        Units for time increment, following numpy time unit standards
+        (default='us')
+
+    Notes
+    -----
+    Assumes time index is already sorted.
+
+    """
+    # Identify indices where times are the same
+    same_ind = np.where(data['time'][:-1].values == data['time'][1:].values)
+
+    # If there are non-unique times, adjust them
+    if len(same_ind[0]) > 0:
+        # Warn the user about alterations
+        gdm.logger.warning(''.join(['Identical timestamps found in ',
+                                    '{:d} places, '.format(len(same_ind[0])),
+                                    'adding 1 ', time_inc_unit, ' to the ',
+                                    'second timestamp.']))
+
+        # Create a copy of the times that can be altered
+        new_times = np.array(data['time'].values)
+
+        # Alter the second unique time
+        for sind in same_ind[0]:
+            new_times[sind + 1] += np.timedelta64(1, time_inc_unit)
+
+        # Assign new unique time data and save any meta data
+        data['time'] = (('time'), new_times, data['time'].attrs)
+
+    return

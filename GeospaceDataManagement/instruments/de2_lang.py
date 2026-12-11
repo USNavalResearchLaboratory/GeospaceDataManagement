@@ -61,9 +61,7 @@ J. P. Krehbiel, L. H. Brace, R. F. Theis, W. H. Pinkus, and R. B. Kaplan,
 
 import datetime as dt
 import functools
-import numpy as np
 
-import GeospaceDataManagement as gdm
 from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments.nasa_methods import cdaweb
 from GeospaceDataManagement.instruments.nasa_methods import de2
@@ -144,21 +142,6 @@ def load(fnames, tag='', inst_id='', make_strict_time_flag=True):
     data = cdaweb.load_xarray(fnames, tag=tag, inst_id=inst_id)
 
     if make_strict_time_flag:
-        same_ind = np.where(data['time'][:-1].values == data['time'][1:].values)
-
-        if len(same_ind[0]) > 0:
-            # There are non-unique times, warn the user about alterations
-            gdm.logger.warning(''.join(['Identical timestamps found in ',
-                                        '{:d} places,'.format(len(same_ind[0])),
-                                        ' adding 1 microsecond to the second ',
-                                        'timestamp.']))
-            new_times = data['time'].values
-
-            # Alter the second unique time
-            for sind in same_ind[0]:
-                new_times[sind + 1] += np.timedelta64(1, "us")
-
-            # Assign new unique time data
-            data['time'] = (('time'), new_times, data['time'].attrs)
+        general.distinguish_duplicate_times(data, 'time', 'us')
 
     return data
