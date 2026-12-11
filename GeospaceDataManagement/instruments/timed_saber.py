@@ -107,7 +107,7 @@ list_files = functools.partial(general.list_files,
 
 # Set the load routine. Note that the time variable associated with
 # tpaltitude is renamed to avoid conflict with renaming Epoch.
-load = functools.partial(cdaweb.load, drop_dims='record0',
+load = functools.partial(cdaweb.load, epoch_name='Epoch', drop_dims='record0',
                          var_translation={'time': 'tp_time'})
 
 # Set the download routine

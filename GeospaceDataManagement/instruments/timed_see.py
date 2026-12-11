@@ -85,7 +85,8 @@ list_files = functools.partial(general.list_files,
                                file_cadence=pds.DateOffset(months=1))
 
 # Set the load routine
-load = functools.partial(cdaweb.load, file_cadence=pds.DateOffset(months=1))
+load = functools.partial(cdaweb.load, file_cadence=pds.DateOffset(months=1),
+                         epoch_name="Epoch")
 
 # Set the download routine
 download_tags = {'': {'': 'TIMED_L3A_SEE'}}
