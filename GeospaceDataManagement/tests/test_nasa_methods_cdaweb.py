@@ -68,7 +68,7 @@ class TestCDAWeb(object):
     def test_load_with_empty_file_list(self):
         """Test that empty data is returned if no files are requested."""
 
-        data = cdaweb.load(fnames=[])
+        data = cdaweb.load_xarray(fnames=[])
         assert len(data) == 0
         return
 
@@ -77,7 +77,7 @@ class TestCDAWeb(object):
 
         fpath = os.path.join(gdm.test_data_path, 'empty.cdf')
         with caplog.at_level(logging.WARNING, logger='GeospaceDataManagement'):
-            cdaweb.load(fnames=[fpath])
+            cdaweb.load_xarray(fnames=[fpath])
 
         captured = caplog.text
 

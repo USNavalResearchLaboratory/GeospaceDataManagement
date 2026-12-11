@@ -120,7 +120,7 @@ list_files = functools.partial(general.list_files,
 #
 # Use the default CDAWeb method
 # No other information needs to be supplied here
-load = cdaweb.load
+load = cdaweb.load_xarray
 
 #
 # Support download routine
