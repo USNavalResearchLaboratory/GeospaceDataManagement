@@ -115,7 +115,7 @@ list_files = functools.partial(general.list_files,
                                supported_tags=supported_tags)
 
 # Set the load routine
-load = cdaweb.load_xarray
+load = functools.partial(cdaweb.load_xarray, epoch_name="EPOCH")
 
 # Set the download routine
 download_tags = {'': {'': 'CNOFS_PLP_PLASMA_1SEC'}}
