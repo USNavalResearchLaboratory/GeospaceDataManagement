@@ -123,7 +123,7 @@ def clean(self):
     """
 
     # Make sure all -999999 values are NaN
-    self.data = self.data.replace(-999999., np.nan)
+    self.data = self.data.where(self.data != -999999., other=np.nan)
 
     # Set maximum flags
     if self.clean_level == 'clean':
@@ -142,7 +142,7 @@ def clean(self):
 
     # Also exclude RPA drifts where the velocity is set to zero
     if (self.clean_level == 'clean') or (self.clean_level == 'dusty'):
-        if 'ionVelocityX' in self.data.columns:
+        if 'ionVelocityX' in self.variables:
             # Possible unrealistic velocities - value may be set to zero
             # in fit routine instead of using a flag
             vel_mask = self.data['ionVelocityX'] == 0.0
@@ -152,7 +152,7 @@ def clean(self):
     if idm_mask.any():
         data_labels = ['ionVelocityY', 'ionVelocityZ']
         for label in data_labels:
-            self.data[label] = np.where(idm_mask, np.nan, self.data[label])
+            self.data[label] = self.data[label].where(~idm_mask, other=np.nan)
 
         # Only remove field-aligned drifts if IDM component is large enough
         unit_vecs = {'ionVelmeridional': 'meridionalunitvector',
@@ -162,13 +162,14 @@ def clean(self):
             for coord in ['Y', 'Z']:
                 coord_label = ''.join([unit_vecs[label], coord])
                 vec_mask = idm_mask & (np.abs(self.data[coord_label]) >= 0.01)
-                self.data[label] = np.where(vec_mask, np.nan, self.data[label])
+                self.data[label] = self.data[label].where(~vec_mask,
+                                                          other=np.nan)
 
     # Replace bad rpa values with NaNs
     if rpa_mask.any():
         data_labels = ['ionVelocityX', 'sensPlanePot', 'sensPlanePotvar']
         for label in data_labels:
-            self.data[label] = np.where(rpa_mask, np.nan, self.data[label])
+            self.data[label] = self.data[label].where(~rpa_mask, other=np.nan)
 
         # Only remove field-aligned drifts if RPA component is large enough
         unit_vecs = {'ionVelmeridional': 'meridionalunitvectorX',
@@ -176,7 +177,7 @@ def clean(self):
                      'ionVelzonal': 'zonalunitvectorX'}
         for label in unit_vecs:
             vec_mask = rpa_mask & (np.abs(self.data[unit_vecs[label]]) >= 0.01)
-            self.data[label] = np.where(vec_mask, np.nan, self.data[label])
+            self.data[label] = self.data[label].where(vec_mask, other=np.nan)
 
     # Replace non-velocity data values where fits are bad. This test is
     # separate from the drifts, as confidence in the fitted values decreases
@@ -192,7 +193,7 @@ def clean(self):
                        'ion4fraction', 'ion4variance',
                        'ion5fraction', 'ion5variance']
         for label in data_labels:
-            self.data[label] = np.where(rpa_mask, np.nan, self.data[label])
+            self.data[label] = self.data[label].where(~rpa_mask, other=np.nan)
 
     # Additional checks for clean and dusty data
     if self.clean_level == 'dusty' or self.clean_level == 'clean':
@@ -215,17 +216,17 @@ def clean(self):
                      'ionVelzonal': 'zonalunitvectorX'}
         for label in unit_vecs:
             omask = oplus_mask & (np.abs(self.data[unit_vecs[label]]) >= 0.01)
-            self.data[label] = np.where(omask, np.nan, self.data[label])
+            self.data[label] = self.data[label].where(~omask, other=np.nan)
 
         # Remove the RPA component of the ram velocity regardless of orientation
-        self.data['ionVelocityX'] = np.where(oplus_mask, np.nan,
-                                             self.data['ionVelocityX'])
+        self.data['ionVelocityX'] = self.data['ionVelocityX'].where(
+            ~oplus_mask, other=np.nan)
 
         # Check for bad temperature fits (O+ < 15%), replace with NaNs.
         # Criteria from Hairston et al, 2010.
         oplus_mask = self.data['ion1fraction'] < 0.15
-        self.data['ionTemperature'] = np.where(oplus_mask, np.nan,
-                                               self.data['ionTemperature'])
+        self.data['ionTemperature'] = self.data['ionTemperature'].where(
+            ~oplus_mask, other=np.nan)
 
         # The ion fractions should always sum to one and never drop below zero
         ifracs = ['ion{:d}fraction'.format(i) for i in np.arange(1, 6)]
@@ -233,13 +234,15 @@ def clean(self):
         ion_min = np.min([self.data[label] for label in ifracs], axis=0)
         ion_mask = (ion_sum != 1.0) | (ion_min < 0.0)
         for label in ifracs:
-            self.data[label] = np.where(ion_mask, np.nan, self.data[label])
+            self.data[label] = self.data[label].where(~ion_mask, other=np.nan)
 
     # Ensure the time in seconds of day doesn't go above 86400 and MLT is
     # between 0 and 24
-    itime, = np.where((self.data.time <= 86400.0) & (self.data['mlt'] >= 0.0)
-                      & (self.data['mlt'] <= 24.0))
-    self.data = self[itime, :]
+    good_time = (self.data['time'].values <= 86400.0) & (
+        self.data['mlt'].values >= 0.0) & (self.data['mlt'].values <= 24.0)
+
+    if not np.all(good_time):
+        self.data = self.data.where(self.data[good_time], drop=True)
 
     return
 
