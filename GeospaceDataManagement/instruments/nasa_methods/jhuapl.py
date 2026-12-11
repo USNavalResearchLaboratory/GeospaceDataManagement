@@ -223,7 +223,7 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
                        'PIERCEPOINT_DAY_LONGITUDE_AURORAL',
                        'PIERCEPOINT_DAY_ALTITUDE_AURORAL',
                        'PIERCEPOINT_DAY_SZA_AURORAL', 'PIERCEPOINT_NIGHT_SZA',
-                        'PIERCEPOINT_NIGHT_LONGITUDE',
+                       'PIERCEPOINT_NIGHT_LONGITUDE',
                        'PIERCEPOINT_NIGHT_LATITUDE'])
         time_dims.append('time_auroral')
         rename_dims['nAlongDayAur'] = 'time_auroral'
