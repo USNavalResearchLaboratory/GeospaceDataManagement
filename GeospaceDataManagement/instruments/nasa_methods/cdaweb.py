@@ -213,9 +213,10 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
 
             # If either load method worked, modify and save the temp data
             if temp_data is not None:
-                # Remove any NaT values
-                temp_data = temp_data.where(~np.isnat(temp_data[epoch_name]),
-                                            drop=True)
+                # Remove any NaT values, if present
+                nat_mask = np.isnat(temp_data[epoch_name])
+                if np.any(nat_mask):
+                    temp_data = temp_data.where(~nat_mask, drop=True)
 
                 if drop_dims:
                     temp_data = temp_data.drop_dims(drop_dims)
