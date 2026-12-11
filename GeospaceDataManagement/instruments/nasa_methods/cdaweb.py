@@ -118,59 +118,6 @@ def try_inst_dict(inst_id, tag, supported_tags):
     return inst_dict
 
 
-def load(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
-         epoch_name='time', drop_dims=None, var_translation=None,
-         drop_meta_labels=None):
-    """Load NASA CDAWeb CDF files.
-
-    Parameters
-    ----------
-    fnames : pandas.Series
-        Series of filenames
-    tag : str
-        Data product tag (default='')
-    inst_id : str
-        Instrument ID (default='')
-    file_cadence : dt.timedelta or pds.DateOffset
-        GeospaceDataManagement assumes a daily file cadence, but some instrument
-        data files contain longer periods of time.  This parameter allows the
-        specification of regular file cadences greater than or equal to a day
-        (e.g., weekly, monthly, or yearly). (default=dt.timedelta(days=1))
-    epoch_name : str or NoneType
-        Data key for epoch variable.  The epoch variable is expected to be an
-        array of integer or float values denoting time elapsed from an origin
-        specified by `epoch_origin` with units specified by `epoch_unit`. This
-        epoch variable will be converted to a `DatetimeIndex` for consistency
-        across different instruments.  (default='time')
-    drop_dims : list or NoneType
-        List of variable dimensions that should be dropped. Applied
-        to data as loaded from the file. Used only from xarray Dataset.
-        (default=None)
-    var_translation : dict or NoneType
-        Variables that should be renamed. Applied to data as loaded
-        from the file. Used only from xarray Dataset. (default=None)
-    drop_meta_labels : list or NoneType
-        List of variable metadata labels that should be dropped. Applied
-        to metadata as loaded from the file. (default=None)
-
-    Returns
-    -------
-    data : xr.Dataset
-        Object containing instrument data and meta data
-
-    Notes
-    -----
-    This routine is intended to be used by GeospaceDataManagement instrument
-    modules supporting a particular NASA CDAWeb dataset
-
-    """
-    data = load_xarray(fnames, tag=tag, inst_id=inst_id, epoch_name=epoch_name,
-                       drop_dims=drop_dims, var_translation=var_translation,
-                       file_cadence=file_cadence,
-                       drop_meta_labels=drop_meta_labels)
-    return data
-
-
 def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
                 epoch_name='time', drop_dims=None, var_translation=None,
                 drop_meta_labels=None):
@@ -244,14 +191,39 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
         for lfname in lfnames:
             try:
                 temp_data = cdf_to_xarray(lfname, to_datetime=True)
+            except (OverflowError, FileNotFoundError):
+                try:
+                    # cdflib is failing to do the datetime conversion correctly
+                    # in Python 3.14; this issue was logged in as:
+                    # https://github.com/lasp/cdflib/issues/353
+                    temp_data = cdf_to_xarray(lfname, to_datetime=False,
+                                              to_unixtime=True)
+
+                    # Convert from unix to UTC
+                    temp_data[epoch_name] = (
+                        (epoch_name), [
+                            dt.datetime.fromtimestamp(
+                                int(temp_time), dt.timezone.utc)
+                            for temp_time in temp_data[epoch_name].values],
+                        temp_data[epoch_name].attrs)
+                except FileNotFoundError as ferr:
+                    gdm.logger.warning("unable to load {:}: {:}".format(
+                        lfname, str(ferr)))
+                    temp_data = None
+
+            # If either load method worked, modify and save the temp data
+            if temp_data is not None:
+                # Remove any NaT values
+                temp_data = temp_data.where(~np.isnat(temp_data[epoch_name]),
+                                            drop=True)
+
                 if drop_dims:
                     temp_data = temp_data.drop_dims(drop_dims)
+
                 if var_translation:
                     temp_data = temp_data.rename(var_translation)
+
                 ldata.append(temp_data)
-            except FileNotFoundError as ferr:
-                gdm.logger.warning("unable to load {:}: {:}".format(
-                    lfname, str(ferr)))
 
         # Combine individual files together, concat along epoch
         if len(ldata) > 1:
