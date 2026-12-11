@@ -199,11 +199,14 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
                     temp_data = cdf_to_xarray(lfname, to_datetime=False,
                                               to_unixtime=True)
 
-                    # Convert from unix to UTC
+                    # Convert from unix to UTC; use numpy time to remove
+                    # timestamp and allow NaT evaluation, to be consistent
+                    # with the output from the `to_datetime` option
                     temp_data[epoch_name] = (
                         (epoch_name), [
-                            dt.datetime.fromtimestamp(
-                                int(temp_time), dt.timezone.utc)
+                            pds.to_datetime(dt.datetime.fromtimestamp(
+                                int(temp_time),
+                                dt.timezone.utc)).to_datetime64()
                             for temp_time in temp_data[epoch_name].values],
                         temp_data[epoch_name].attrs)
                 except FileNotFoundError as ferr:
@@ -215,6 +218,7 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
             if temp_data is not None:
                 # Remove any NaT values, if present
                 nat_mask = np.isnat(temp_data[epoch_name])
+
                 if np.any(nat_mask):
                     temp_data = temp_data.where(~nat_mask, drop=True)
 
