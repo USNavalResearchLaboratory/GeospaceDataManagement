@@ -105,4 +105,28 @@ list_remote_files = functools.partial(cdaweb.cdas_list_remote_files,
                                       supported_tags=download_tags)
 
 # Define the loading routine
-load = functools.partial(load_netcdf, epoch_name='Epoch')
+
+
+def load(fnames, tag='', inst_id=''):
+    """Load REACH Dosimeter data and meta data.
+
+    Parameters
+    ----------
+    fnames : array-like
+        iterable of filename strings, full path, to data files to be loaded.
+    tag : str
+        Tag name used to identify particular data set to be loaded.
+        (default='')
+    inst_id : str
+        Instrument ID used to identify particular data set to be loaded.
+        (default='')
+
+    Returns
+    -------
+    data : xr.Dataset
+        An xarray Dataset with data and meta data
+
+    """
+    data = load_netcdf(fnames, epoch_name='Epoch', decode_times=False)
+
+    return data
