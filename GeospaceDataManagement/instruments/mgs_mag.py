@@ -39,6 +39,7 @@ Examples
 
 import datetime as dt
 import functools
+import numpy as np
 
 from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments.nasa_methods import cdaweb
@@ -91,4 +92,41 @@ list_remote_files = functools.partial(cdaweb.cdas_list_remote_files,
                                       supported_tags=download_tags)
 
 # Set the load routine
-load = functools.partial(load_netcdf, epoch_name='unix_time', epoch_unit='s')
+
+
+def load(fnames, tag='', inst_id=''):
+    """Load MGS Mag data and meta data.
+
+    Parameters
+    ----------
+    fnames : array-like
+        iterable of filename strings, full path, to data files to be loaded.
+    tag : str
+        Tag name used to identify particular data set to be loaded.
+        (default='')
+    inst_id : str
+        Instrument ID used to identify particular data set to be loaded.
+        (default='')
+
+    Returns
+    -------
+    data : xr.Dataset
+        An xarray Dataset with data and meta data
+
+    """
+    data = load_netcdf(fnames, epoch_name='time', epoch_unit='ms',
+                       epoch_origin='unix', decode_times=False)
+
+    # Time conversion may have an issue due to fractions of seconds
+    if np.unique(data['time'].values).shape[0] < data['time'].values.shape[0]:
+        new_time = [
+            dt.datetime.fromtimestamp(int(utime), tz=dt.timezone.utc)
+            + dt.timedelta(microseconds=int((utime - np.floor(utime))
+                                            * 1.0e6))
+            for utime in data['unix_time'].values]
+
+        data['time'] = (('time'), [dt.datetime(
+            ntime.year, ntime.month, ntime.day, ntime.hour, ntime.minute,
+            ntime.second, ntime.microsecond) for ntime in new_time])
+
+    return data
