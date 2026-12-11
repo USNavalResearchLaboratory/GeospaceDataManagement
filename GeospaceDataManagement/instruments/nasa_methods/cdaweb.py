@@ -119,7 +119,7 @@ def try_inst_dict(inst_id, tag, supported_tags):
 
 
 def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
-                epoch_name='time', drop_dims=None, var_translation=None,
+                epoch_name='Epoch', drop_dims=None, var_translation=None,
                 drop_meta_labels=None):
     """Load NASA CDAWeb CDF files into an xarray Dataset.
 
@@ -141,7 +141,7 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
         array of integer or float values denoting time elapsed from an origin
         specified by `epoch_origin` with units specified by `epoch_unit`. This
         epoch variable will be converted to a `DatetimeIndex` for consistency
-        across GeospaceDataMangement instruments.  (default='time')
+        across GeospaceDataMangement instruments.  (default='Epoch')
     drop_dims : list or NoneType
         List of variable dimensions that should be dropped. Applied
         to data as loaded from the file. (default=None)
