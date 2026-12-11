@@ -195,44 +195,6 @@ def remove_leading_text(inst, target=None):
     return
 
 
-def filename_creator(value, format_str=None, start_date=None, stop_date=None):
-    """Create filenames as needed to support use of generated data sets.
-
-    Parameters
-    ----------
-    value : slice
-        Datetime slice, see _instrument.py,
-        fname = self.files[date:(date + inc)]
-    format_str : str or NoneType
-        File format template string (default=None)
-    start_date : datetime.datetime or NoneType
-        First date supported (default=None)
-    stop_date: datetime.datetime or NoneType
-        Last date supported (default=None)
-
-    Returns
-    -------
-    pandas.Series
-        Created filenames from format_str indexed by datetime
-
-    Raises
-    ------
-    NotImplementedError
-        This method is a stub to support development of a potential feature
-        slated for a future release.
-
-    """
-
-    estr = ''.join(('This feature has not been implemented yet and is here ',
-                    'to support experimentation by the gdm team. If you are ',
-                    'here intentionally, please contact the gdm developers ',
-                    'and let us know what you are trying to accomplish so we',
-                    ' can evaluate supporting the desired use case.'))
-    raise NotImplementedError(estr)
-
-    return
-
-
 def load_csv_data(fnames, read_csv_kwargs=None):
     """Load CSV data from a list of files into a single DataFrame.
 
@@ -314,5 +276,47 @@ def clean_warn(self):
     """Warn user that cleaning not yet available for this data set."""
     warnings.warn(' '.join(('No cleaning routines available for',
                             self.platform, self.name)))
+
+    return
+
+
+def distinguish_duplicate_times(data, epoch_name='time', time_inc_unit="us"):
+    """Adjust a time series to be unique by adding an increment to duplicates.
+
+    Parameters
+    ----------
+    data : xr.Dataset
+        Data set
+    epoch_name : str
+        Data key for the time index (default='time')
+    time_inc_unit : str
+        Units for time increment, following numpy time unit standards
+        (default='us')
+
+    Notes
+    -----
+    Assumes time index is already sorted.
+
+    """
+    # Identify indices where times are the same
+    same_ind = np.where(data['time'][:-1].values == data['time'][1:].values)
+
+    # If there are non-unique times, adjust them
+    if len(same_ind[0]) > 0:
+        # Warn the user about alterations
+        gdm.logger.warning(''.join(['Identical timestamps found in ',
+                                    '{:d} places, '.format(len(same_ind[0])),
+                                    'adding 1 ', time_inc_unit, ' to the ',
+                                    'second timestamp.']))
+
+        # Create a copy of the times that can be altered
+        new_times = np.array(data['time'].values)
+
+        # Alter the second unique time
+        for sind in same_ind[0]:
+            new_times[sind + 1] += np.timedelta64(1, time_inc_unit)
+
+        # Assign new unique time data and save any meta data
+        data['time'] = (('time'), new_times, data['time'].attrs)
 
     return

@@ -20,6 +20,7 @@ import xarray as xr
 
 import GeospaceDataManagement as gdm
 from GeospaceDataManagement.utils import meta
+from GeospaceDataManagement.utils import xarray_all_vars
 
 
 def load_netcdf(fnames, file_format='NETCDF4', epoch_name='time',
@@ -326,73 +327,3 @@ def inst_to_netcdf(inst, fname, base_instrument=None, unit_label='units',
     xr_data.close()
 
     return
-
-
-def xarray_vars_no_time(data, time_label='time'):
-    """Extract all DataSet variables except `time_label` dimension.
-
-    Parameters
-    ----------
-    data : xarray.Dataset
-        Dataset to get variables from.
-    time_label : str
-        Label used within `data` for time information.
-
-    Returns
-    -------
-    vars : list
-        All variables, dimensions, and coordinates, except for `time_label`.
-
-    Raises
-    ------
-    ValueError
-        If `time_label` not present in `data`.
-
-    """
-    vars = list(data.variables.keys())
-
-    # Remove `time_label` dimension
-    if time_label in vars:
-        for i, var in enumerate(vars):
-            if var == time_label:
-                vars.pop(i)
-                break
-    else:
-        estr = ''.join(["Didn't find time dimension '", time_label, "'"])
-        raise ValueError(estr)
-
-    return vars
-
-
-def xarray_all_vars(data):
-    """Extract all variable names, including dimensions and coordinates.
-
-    Parameters
-    ----------
-    data : xarray.Dataset
-        Dataset to get all variables from.
-
-    Returns
-    -------
-    all_vars : list
-        List of all `data.data_vars`, `data.dims`, and `data.coords`.
-
-    """
-
-    # Construct a list of all variables, dimensions, and coordinates.
-    # Start by obtaining the dimensions.
-    all_vars = list(data.dims)
-
-    # Add coordinate information
-    coords = list(data.coords)
-    for coord in coords:
-        if coord not in all_vars:
-            all_vars.append(coord)
-
-    # Add variable information
-    vars = list(data.data_vars.keys())
-    for var in vars:
-        if var not in all_vars:
-            all_vars.append(var)
-
-    return all_vars

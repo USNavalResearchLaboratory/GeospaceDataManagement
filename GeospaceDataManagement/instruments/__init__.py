@@ -20,6 +20,21 @@ except ImportError as ierr:
     GeospaceDataManagement.logger.info(ierr)
 
 try:
+    from GeospaceDataManagement.instruments import nasa_methods  # noqa 401
+    __nasa__ = ['ace_epam_l2', 'ace_mag_l2', 'ace_sis_l2', 'ace_swepam_l2',
+                'cnofs_ivm', 'cnofs_plp', 'cnofs_vefi', 'de2_fpi', 'de2_lang',
+                'de2_nacs', 'de2_rpa', 'de2_vefi', 'de2_vefimagb', 'de2_wats',
+                'dmsp_ssusi', 'formosat1_ivm', 'icon_euv', 'icon_fuv',
+                'icon_ivm', 'icon_mighti', 'igs_gps', 'iss_fpmu',
+                'maven_insitu_kp', 'maven_mag', 'maven_sep', 'mgs_mag',
+                'omni_hro', 'reach_dosimeter', 'ses14_gold', 'timed_guvi',
+                'timed_saber', 'timed_see']
+    __all__.extend(__nasa__)
+except ImportError as ierr:
+    import GeospaceDataManagement
+    GeospaceDataManagement.logger.info(ierr)
+
+try:
     from GeospaceDataManagement.instruments import sw_methods  # noqa 401
     __sw__ = ['ace_epam', 'ace_mag', 'ace_sis', 'ace_swepam', 'cosmic_gps',
               'cosmic2_ivm', 'norp_rf', 'sw_ae', 'sw_al', 'sw_ap', 'sw_apo',

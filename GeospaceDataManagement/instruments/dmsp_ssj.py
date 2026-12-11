@@ -44,8 +44,8 @@ tag
 inst_id
     'f11'
 
-Example
--------
+Examples
+--------
 ::
 
     import GeospaceDataManagement as gdm
@@ -78,8 +78,6 @@ platform = 'dmsp'
 name = 'ssj'
 tags = {'abi': 'Midnight Auroral Boundary Index'}
 inst_ids = {'': [tag for tag in tags.keys()]}
-
-pandas_format = True
 
 # Madrigal tags
 madrigal_inst_code = 180
