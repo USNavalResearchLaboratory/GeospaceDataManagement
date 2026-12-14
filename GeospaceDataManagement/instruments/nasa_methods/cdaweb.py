@@ -386,7 +386,7 @@ def download(date_array, data_path, tag='', inst_id='', mock_download_dir=None,
         else:
             remote_file = os.path.join(mock_download_dir, fname)
             local_file = os.path.join(
-                temp_dir.name if zip_method is None else data_path, fname)
+                data_path if zip_method is None else temp_dir.name, fname)
 
             if os.path.isfile(remote_file):
                 shutil.copyfile(remote_file, local_file)
