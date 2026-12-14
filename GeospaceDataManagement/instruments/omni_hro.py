@@ -92,7 +92,7 @@ def clean(self):
     'none'  - Preserve original fill values
 
     """
-    for key in self.data.columns:
+    for key in self.variables:
         if key != 'Epoch' and 'fill_val' in self[key].attrs:
             fill = self[key].attrs['fill_val']
             if np.asarray(fill).shape == ():
