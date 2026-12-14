@@ -389,9 +389,10 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
                                                  "LBHlong", "?"]})
 
         # Ensure the data is ordered correctly
-        data = data.sortby([sort_time for sort_time in ['time', 'time_auroral',
-                                                        'time_night']
-                            if sort_time in data.data_vars.keys()])
+        sort_times = [sort_time for sort_time in ['time', 'time_auroral',
+                                                  'time_night']
+                      if sort_time in data.dims]
+        data = data.sortby(sort_times)
 
     return data
 
