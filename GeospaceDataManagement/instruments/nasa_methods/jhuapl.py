@@ -328,16 +328,9 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
         # Update the fill value, using information from the global header
         sdata[var].attrs['fill_val'] = sdata.attrs['NO_DATA_IN_BIN_VALUE']
 
-    # Initialize a list of time dimensions to sort by
-    sort_times = ['time']
-
     # Add metadata for 'time_auroral' and 'nCross' variables
     if 'time_auroral' in sdata:
         sdata['time_auroral'].attrs['desc'] = 'Auroral time index'
-        sort_times.append('time_auroral')
-
-    if 'time_night' in sdata:
-        sort_times.append('time_night')
 
     if 'nCross' in sdata:
         sdata['nCross'].attrs['desc'] = 'Number of cross-track observations'
@@ -396,7 +389,9 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
                                                  "LBHlong", "?"]})
 
         # Ensure the data is ordered correctly
-        data = data.sortby(sort_times)
+        data = data.sortby([sort_time for sort_time in ['time', 'time_auroral',
+                                                        'time_night']
+                            if sort_time in data.data_vars.keys()])
 
     return data
 
