@@ -233,7 +233,16 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
         # Combine individual files together, concat along epoch
         if len(ldata) > 1:
             data = xr.combine_nested(ldata, epoch_name,
-                                     combine_attrs='override')
+                                     combine_attrs='drop_conflicts')
+
+            # Check and see if dimension dependence has changed
+            for var in data.data_vars.keys():
+                if data[var].dims != ldata[0][var].dims and (
+                        epoch_name not in ldata[0][var].dims):
+                    # Ensure the value does not change with time
+                    if np.all(data[var].values == ldata[0][var].values):
+                        # Remove the epoch depdendence
+                        data[var] = ldata[0][var]
         elif len(ldata) == 1:
             data = ldata[0]
         else:
