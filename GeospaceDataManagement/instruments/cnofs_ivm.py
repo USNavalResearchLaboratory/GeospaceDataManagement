@@ -156,7 +156,7 @@ def clean(self):
         # Also exclude RPA drifts where the velocity is set to zero, as they
         # may denote unrealistic velocities - value may be set to zero in fit
         # routine instead of using a flag
-        rpa_mask = rpa_mask | self.data['ionVelocityX'] == 0.0
+        rpa_mask = rpa_mask | (self.data['ionVelocityX'].values == 0.0)
 
         # Low O+ concentrations for RPA Flag of 3 are suspect.  Apply the O+
         # concentration criteria from Burrell, 2012.  Using the ion density
