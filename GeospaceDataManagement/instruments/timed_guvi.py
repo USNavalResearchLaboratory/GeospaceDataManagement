@@ -108,10 +108,11 @@ _test_load_opt = {iid: {tag: {'combine_times': True}
 _new_tests = {'high_res': {tag: False for tag in inst_ids['high_res']}}
 
 _clean_warn = {
-    inst_id: {tag: {level: [(
-        'logger', 'WARN', general.clean_warnings[level].format(
-            platform=platform, name=name, tag=tag, inst_id=inst_id))]
-                    for level in general.clean_warnings.keys()}
+    inst_id: {tag:
+              {level: [(
+                  'logger', 'WARN', general.clean_warnings[level].format(
+                      platform=platform, name=name, tag=tag, inst_id=inst_id))]
+               for level in general.clean_warnings.keys()}
               for tag in inst_ids[inst_id] if tag != 'sdr-imaging'}
     for inst_id in inst_ids.keys()}
 

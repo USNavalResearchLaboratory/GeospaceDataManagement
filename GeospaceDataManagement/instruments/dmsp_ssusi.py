@@ -99,10 +99,11 @@ _test_dates = {inst_id: {tag: dt.datetime(2015, 1, 1) for tag in tags.keys()}
 _new_tests = {inst_id: {tag: False for tag in tags.keys()}
               for inst_id in inst_ids.keys()}
 _clean_warn = {
-    inst_id: {tag: {level: [(
-        'logger', 'WARN', general.clean_warnings[level].format(
-            platform=platform, name=name, tag=tag, inst_id=inst_id))]
-                    for level in general.clean_warnings.keys()}
+    inst_id: {tag:
+              {level: [(
+                  'logger', 'WARN', general.clean_warnings[level].format(
+                      platform=platform, name=name, tag=tag, inst_id=inst_id))]
+               for level in general.clean_warnings.keys()}
               for tag in inst_ids[inst_id] if tag not in ['sdr-disk',
                                                           'sdr2-disk']}
     for inst_id in inst_ids.keys()}

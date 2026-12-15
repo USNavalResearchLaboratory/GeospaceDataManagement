@@ -18,7 +18,6 @@
 import datetime as dt
 import numpy as np
 import pandas as pds
-import warnings
 
 import GeospaceDataManagement as gdm
 
@@ -281,7 +280,7 @@ def is_fill_val(data, fill_val):
 
 def clean_warn(self):
     """Warn user that cleaning not yet available for this data set."""
-    log_msg = clean_warning[self.clean_level][0][2]
+    log_msg = clean_warnings[self.clean_level][0][2]
     gdm.logger.warning(log_msg.format(platform=self.platform, name=self.name,
                                       tag=self.tag, inst_id=self.inst_id))
 

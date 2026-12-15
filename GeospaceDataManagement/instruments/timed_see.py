@@ -61,10 +61,11 @@ inst_ids = {'': [tag for tag in tags.keys()]}
 
 _test_dates = {'': {'': dt.datetime(2009, 1, 1)}}
 _clean_warn = {
-    inst_id: {tag:  {level: [(
-        'logger', 'WARN', general.clean_warnings[level].format(
-            platform=platform, name=name, tag=tag, inst_id=inst_id))]
-                     for level in general.clean_warnings.keys()}
+    inst_id: {tag:
+              {level: [(
+                  'logger', 'WARN', general.clean_warnings[level].format(
+                      platform=platform, name=name, tag=tag, inst_id=inst_id))]
+               for level in general.clean_warnings.keys()}
               for tag in inst_ids[inst_id]} for inst_id in inst_ids.keys()}
 
 # ----------------------------------------------------------------------------
