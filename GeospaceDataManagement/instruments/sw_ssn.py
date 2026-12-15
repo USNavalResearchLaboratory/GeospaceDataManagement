@@ -41,8 +41,8 @@ import os
 import pandas as pds
 
 import GeospaceDataManagement as gdm
-from GeospaceDataManagement.instruments import sw_methods
 from GeospaceDataManagement.instruments.methods import general
+from GeospaceDataManagement.instruments import sw_methods
 
 # ----------------------------------------------------------------------------
 # Instrument attributes
