@@ -24,8 +24,8 @@ import GeospaceDataManagement as gdm
 
 # Define standard clean warnings
 clean_warnings = {level: ''.join(['No cleaning routines available for ',
-                                  '{:platform} {:name} with tag {:tag} and',
-                                  ' inst_id {:inst_id} for level ', level])
+                                  '{platform:s} {name:s} with tag {tag:s} and',
+                                  ' inst_id {inst_id:s} for level ', level])
                   for level in ['clean', 'dusty', 'dirty']}
 
 
