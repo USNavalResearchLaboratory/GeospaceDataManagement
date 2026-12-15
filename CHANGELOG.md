@@ -13,6 +13,11 @@ This project adheres to [Semantic Versioning](https://semver.org/).
   - Added a warning if some of the requested download days were not retrieved
   - Added support for unexpanded user paths during file creation
   - Standardized mock-download support for all instruments
+* STY:
+  - Refactored CDAAC instruments to reduce complexity
+  - Refactored space weather instruments to reduce complexity
+  - Refactored C/NOFS IVM cleaning to reduce complexity
+  - Refactored Files to reduce complexity
 * BUG:
   - Fixed F10.7 data concatonation (default index name, assigning meta data)
   - Ensure Kp meta data exists before attempting access
