@@ -209,12 +209,7 @@ def load(fnames, tag='', inst_id=''):
 
     """
     # Construct a list of file names
-    load_fnames = list()
-    file_dates = list()
-    for fname in fnames:
-        file_dates.append(dt.datetime.strptime(fname[-10:], '%Y-%m-%d'))
-        if fname[0:-11] not in load_fnames:
-            load_fnames.append(fname[0:-11])
+    load_fnames, file_dates = general.retrieve_unique_filenames(fnames)
 
     # Load the data and metadata
     data = general.load(load_fnames, tag=tag, inst_id=inst_id)

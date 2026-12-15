@@ -327,3 +327,42 @@ def distinguish_duplicate_times(data, epoch_name='time', time_inc_unit="us"):
         data['time'] = (('time'), new_times, data['time'].attrs)
 
     return
+
+
+def retrieve_unique_filenames(fnames, timestamp_fmt='_%Y-%m-%d',
+                              timestamp_len=11):
+    """Obtain a list of unique filenames after removing trailing timestamps.
+
+    Parameters
+    ----------
+    fnames : list-like
+        List of filenames with a trailing timestamp that is used to create a
+        sequence of unique filenames at a desired temporal cadence.
+    timestamp_fmt : str
+        Format of the trailing timestamp (default='%Y-%m-%d')
+    timestamp_len : int
+        Length of the trailing timestamp string.
+
+    Returns
+    -------
+    unique_files : list
+        List of unique filenames
+    file_dates : list
+        List of file dates for all files, not all unique files
+
+    """
+    # Initialize the output
+    file_dates = list()
+    unique_files = list()
+
+    # Cycle through the input file list
+    for fname in fnames:
+        # Get the date for each file from the timestamp
+        file_dates.append(dt.datetime.strptime(fname[-timestamp_len:],
+                                               timestamp_fmt))
+
+        # Determine whether or not this file is unique
+        if fname[0:-timestamp_len] not in unique_files:
+            unique_files.append(fname[0:-timestamp_len])
+
+    return unique_files, file_dates

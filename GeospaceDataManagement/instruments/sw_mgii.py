@@ -128,14 +128,10 @@ def load(fnames, tag='', inst_id=''):
 
     """
     # Get the desired file dates and file names from the daily indexed list
-    file_dates = list()
     if tag == 'composite':
-        unique_files = list()
-        for fname in fnames:
-            file_dates.append(dt.datetime.strptime(fname[-10:], '%Y-%m-%d'))
-            if fname[0:-11] not in unique_files:
-                unique_files.append(fname[0:-11])
-        fnames = unique_files
+        fnames, file_dates = general.retrieve_unique_filenames(fnames)
+    else:
+        file_dates = list()
 
     # Load the CSV data files
     data = gdm.instruments.methods.general.load_csv_data(
