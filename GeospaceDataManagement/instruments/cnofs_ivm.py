@@ -120,9 +120,21 @@ def clean(self):
     Supports 'clean', 'dusty', 'dirty'
 
     """
-
     # Make sure all -999999 values are NaN
     self.data = self.data.where(self.data != -999999., other=np.nan)
+
+    # Ensure the time in seconds of day doesn't go above 86400 and MLT is
+    # between 0 and 24
+    good_time = (self.data['time'].values <= 86400.0) & (
+        self.data['mlt'].values >= 0.0) & (self.data['mlt'].values <= 24.0)
+
+    if not np.all(good_time):
+        self.data = self.data.where(self.data[good_time], drop=True)
+
+    # Define the unit vectors
+    unit_vecs = {'ionVelmeridional': 'meridionalunitvector',
+                 'ionVelparallel': 'parallelunitvector',
+                 'ionVelzonal': 'zonalunitvector'}
 
     # Set maximum flags
     if self.clean_level == 'clean':
@@ -139,63 +151,13 @@ def clean(self):
     idm_mask = self.data['driftMeterflag'] > max_idm_flag
     rpa_mask = self.data['RPAflag'] > max_rpa_flag
 
-    # Also exclude RPA drifts where the velocity is set to zero
-    if (self.clean_level == 'clean') or (self.clean_level == 'dusty'):
-        if 'ionVelocityX' in self.variables:
-            # Possible unrealistic velocities - value may be set to zero
-            # in fit routine instead of using a flag
-            vel_mask = self.data['ionVelocityX'] == 0.0
-            rpa_mask = rpa_mask | vel_mask
-
-    # Replace bad drift meter values with NaNs
-    if idm_mask.any():
-        data_labels = ['ionVelocityY', 'ionVelocityZ']
-        for label in data_labels:
-            self.data[label] = self.data[label].where(~idm_mask, other=np.nan)
-
-        # Only remove field-aligned drifts if IDM component is large enough
-        unit_vecs = {'ionVelmeridional': 'meridionalunitvector',
-                     'ionVelparallel': 'parallelunitvector',
-                     'ionVelzonal': 'zonalunitvector'}
-        for label in unit_vecs.keys():
-            for coord in ['Y', 'Z']:
-                coord_label = ''.join([unit_vecs[label], coord])
-                vec_mask = idm_mask & (np.abs(self.data[coord_label]) >= 0.01)
-                self.data[label] = self.data[label].where(~vec_mask,
-                                                          other=np.nan)
-
-    # Replace bad rpa values with NaNs
-    if rpa_mask.any():
-        data_labels = ['ionVelocityX', 'sensPlanePot', 'sensPlanePotvar']
-        for label in data_labels:
-            self.data[label] = self.data[label].where(~rpa_mask, other=np.nan)
-
-        # Only remove field-aligned drifts if RPA component is large enough
-        unit_vecs = {'ionVelmeridional': 'meridionalunitvectorX',
-                     'ionVelparallel': 'parallelunitvectorX',
-                     'ionVelzonal': 'zonalunitvectorX'}
-        for label in unit_vecs:
-            vec_mask = rpa_mask & (np.abs(self.data[unit_vecs[label]]) >= 0.01)
-            self.data[label] = self.data[label].where(vec_mask, other=np.nan)
-
-    # Replace non-velocity data values where fits are bad. This test is
-    # separate from the drifts, as confidence in the fitted values decreases
-    # as the complexity increases. Densities are the most robust, followed by
-    # composition and temperatures.
-    rpa_mask = self.data['RPAflag'] > 4
-    if rpa_mask.any():
-        data_labels = ['Ni', 'ionDensity', 'ionDensityvariance',
-                       'ionTemperature', 'ionTemperaturevariance',
-                       'ion1fraction', 'ion1variance',
-                       'ion2fraction', 'ion2variance',
-                       'ion3fraction', 'ion3variance',
-                       'ion4fraction', 'ion4variance',
-                       'ion5fraction', 'ion5variance']
-        for label in data_labels:
-            self.data[label] = self.data[label].where(~rpa_mask, other=np.nan)
-
     # Additional checks for clean and dusty data
-    if self.clean_level == 'dusty' or self.clean_level == 'clean':
+    if (self.clean_level == 'clean') or (self.clean_level == 'dusty'):
+        # Also exclude RPA drifts where the velocity is set to zero, as they
+        # may denote unrealistic velocities - value may be set to zero in fit
+        # routine instead of using a flag
+        rpa_mask = rpa_mask | self.data['ionVelocityX'] == 0.0
+
         # Low O+ concentrations for RPA Flag of 3 are suspect.  Apply the O+
         # concentration criteria from Burrell, 2012.  Using the ion density
         # from the RPA fit ('ionDensity') instead of the measurement from the
@@ -210,11 +172,9 @@ def clean(self):
         oplus_mask = low_odens_mask | shallow_fit_mask
 
         # Only remove data if RPA component of drift is greater than 1%
-        unit_vecs = {'ionVelmeridional': 'meridionalunitvectorX',
-                     'ionVelparallel': 'parallelunitvectorX',
-                     'ionVelzonal': 'zonalunitvectorX'}
         for label in unit_vecs:
-            omask = oplus_mask & (np.abs(self.data[unit_vecs[label]]) >= 0.01)
+            coord_label = ''.join([unit_vecs[label], "X"])
+            omask = oplus_mask & (np.abs(self.data[coord_label]) >= 0.01)
             self.data[label] = self.data[label].where(~omask, other=np.nan)
 
         # Remove the RPA component of the ram velocity regardless of orientation
@@ -232,16 +192,47 @@ def clean(self):
         ion_sum = np.sum([self.data[label] for label in ifracs], axis=0)
         ion_min = np.min([self.data[label] for label in ifracs], axis=0)
         ion_mask = (ion_sum != 1.0) | (ion_min < 0.0)
-        for label in ifracs:
-            self.data[label] = self.data[label].where(~ion_mask, other=np.nan)
+        self.data[ifracs] = self.data[ifracs].where(~ion_mask, other=np.nan)
 
-    # Ensure the time in seconds of day doesn't go above 86400 and MLT is
-    # between 0 and 24
-    good_time = (self.data['time'].values <= 86400.0) & (
-        self.data['mlt'].values >= 0.0) & (self.data['mlt'].values <= 24.0)
+    # Replace bad drift meter values with NaNs
+    if idm_mask.any():
+        self.data[['ionVelocityY', 'ionVelocityZ']] = self.data[
+            ['ionVelocityY', 'ionVelocityZ']].where(~idm_mask, other=np.nan)
 
-    if not np.all(good_time):
-        self.data = self.data.where(self.data[good_time], drop=True)
+        # Only remove field-aligned drifts if IDM component is large enough
+        for label in unit_vecs.keys():
+            for coord in ['Y', 'Z']:
+                coord_label = ''.join([unit_vecs[label], coord])
+                vec_mask = idm_mask & (np.abs(self.data[coord_label]) >= 0.01)
+                self.data[label] = self.data[label].where(~vec_mask,
+                                                          other=np.nan)
+
+    # Replace bad RPA velocity values with NaNs
+    if rpa_mask.any():
+        self.data[['ionVelocityX', 'sensPlanePot',
+                   'sensPlanePotvar']] = self.data[
+                       ['ionVelocityX', 'sensPlanePot',
+                        'sensPlanePotvar']].where(~rpa_mask, other=np.nan)
+
+        # Only remove field-aligned drifts if RPA component is large enough
+        for label in unit_vecs:
+            coord_label = ''.join([unit_vecs[label], "X"])
+            vec_mask = rpa_mask & (np.abs(self.data[coord_label]) >= 0.01)
+            self.data[label] = self.data[label].where(vec_mask, other=np.nan)
+
+    # Replace non-velocity data values where fits are bad. This test is
+    # separate from the drifts, as confidence in the fitted values decreases
+    # as the complexity increases. Densities are the most robust, followed by
+    # composition and temperatures.
+    rpa_mask = self.data['RPAflag'] > 4
+    if rpa_mask.any():
+        data_vars = ['Ni', 'ionDensity', 'ionDensityvariance', 'ionTemperature',
+                     'ionTemperaturevariance', 'ion1fraction', 'ion1variance',
+                     'ion2fraction', 'ion2variance', 'ion3fraction',
+                     'ion3variance', 'ion4fraction', 'ion4variance',
+                     'ion5fraction', 'ion5variance']
+        self.data[data_vars] = self.data[data_vars].where(~rpa_mask,
+                                                          other=np.nan)
 
     return
 
