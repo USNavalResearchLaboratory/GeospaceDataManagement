@@ -58,6 +58,7 @@ import functools
 
 from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments.nasa_methods import cdaweb
+from GeospaceDataManagement.instruments.nasa_methods import general as nasa_gen
 from GeospaceDataManagement.instruments.nasa_methods import ses14
 from GeospaceDataManagement import utils
 
@@ -87,7 +88,7 @@ _clean_warn = {
 # ----------------------------------------------------------------------------
 # Instrument methods
 
-init = functools.partial(general.init, module=ses14, name=name)
+init = functools.partial(nasa_gen.init, module=ses14, name=name)
 
 # No cleaning, use standard warning function instead
 clean = general.clean_warn
