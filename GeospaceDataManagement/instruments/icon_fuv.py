@@ -65,8 +65,7 @@ from GeospaceDataManagement.instruments.nasa_methods import icon
 
 platform = 'icon'
 name = 'fuv'
-tags = {'day': 'Level 2 daytime O/N2',
-        'night': 'Level 2 nighttime O profile'}
+tags = {'day': 'Level 2 daytime O/N2', 'night': 'Level 2 nighttime O profile'}
 inst_ids = {'': ['day', 'night']}
 
 # ----------------------------------------------------------------------------
@@ -78,6 +77,13 @@ _test_load_opt = {'': {kk: {'keep_original_names': True} for kk in tags.keys()}}
 # TODO(#2): Remove when compliant with multi-day load tests
 _new_tests = {inst_id: {tag: False for tag in tags.keys()}
               for inst_id in inst_ids.keys()}
+_clean_warn = {
+    inst_id: {tag:
+              {level: [(
+                  'logger', 'WARN', general.clean_warnings[level].format(
+                      platform=platform, name=name, tag=tag, inst_id=inst_id))]
+               for level in general.clean_warnings.keys()}
+              for tag in inst_ids[inst_id]} for inst_id in inst_ids.keys()}
 
 # ----------------------------------------------------------------------------
 # Instrument methods
