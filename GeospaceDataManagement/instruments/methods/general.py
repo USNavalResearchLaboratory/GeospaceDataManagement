@@ -280,7 +280,7 @@ def is_fill_val(data, fill_val):
 
 def clean_warn(self):
     """Warn user that cleaning not yet available for this data set."""
-    log_msg = clean_warnings[self.clean_level][0][2]
+    log_msg = clean_warnings[self.clean_level]
     gdm.logger.warning(log_msg.format(platform=self.platform, name=self.name,
                                       tag=self.tag, inst_id=self.inst_id))
 
