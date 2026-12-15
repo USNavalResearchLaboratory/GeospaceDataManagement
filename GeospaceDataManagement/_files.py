@@ -331,65 +331,50 @@ class Files(object):
         # If the type is the same then check everything that is attached to
         # the Files object. Includes attributes, methods, variables, etc.
         checks = []
-        key_check = []
+        key_check = list(other.__dict__.keys())
         for key in self.__dict__.keys():
-            key_check.append(key)
-
             # Confirm each object has the same keys
-            if key in other.__dict__.keys():
-                # Define default comparison
-                if key not in ['files', '_previous_file_list',
-                               '_current_file_list', 'inst_info']:
-                    test = np.all(self.__dict__[key] == other.__dict__[key])
-                    checks.append(test)
+            if key in key_check:
+                # Remove this key from the check list
+                key_check.pop(key_check.index(key))
 
+                # There are two types of checks based on value type
+                if key == 'inst_info':
+                    for ii_key in self.inst_info.keys():
+                        if ii_key == 'inst':
+                            # Don't want a recursive check on `inst`, which
+                            # contains `Files`. If the string
+                            # representations are the same we consider
+                            # them the same.
+                            try:
+                                checks.append(str(self.inst_info[ii_key])
+                                              == str(other.inst_info[ii_key]))
+                            except AttributeError:
+                                # If one object is missing a required key
+                                return False
+                        else:
+                            # Standard attribute check
+                            checks.append(self.inst_info[ii_key]
+                                          == other.inst_info[ii_key])
                 else:
-                    if key not in ['inst_info']:
-                        # Comparing one of the stored pandas Series
-                        try:
-                            # Comparison only works for identically-labeled
-                            # series
-                            check = np.all(self.__dict__[key]
-                                           == other.__dict__[key])
-                            checks.append(check)
-                        except ValueError:
-                            # If there is an error they aren't the same
-                            return False
-
-                    elif key == 'inst_info':
-                        ichecks = []
-                        for ii_key in self.inst_info.keys():
-                            if ii_key != 'inst':
-                                # Standard attribute check
-                                ichecks.append(self.inst_info[ii_key]
-                                               == other.inst_info[ii_key])
-
-                            else:
-                                # Don't want a recursive check on `inst`, which
-                                # contains `Files`. If the string
-                                # representations are the same we consider
-                                # them the same.
-                                try:
-                                    oinst = other.inst_info[ii_key]
-                                    ichecks.append(str(self.inst_info[ii_key])
-                                                   == str(oinst))
-                                except AttributeError:
-                                    # If one object is missing a required key
-                                    return False
-                        checks.append(np.all(ichecks))
-
+                    try:
+                        # Comparison only works for identically-labeled
+                        # series
+                        checks.append(np.all(self.__dict__[key]
+                                             == other.__dict__[key]))
+                    except ValueError:
+                        # If there is an error they aren't the same
+                        return False
             else:
                 # `other` did not have a key that `self` did
                 return False
 
         # Confirm that `Files` object `other` doesn't have extra terms
-        for key in other.__dict__.keys():
-            if key not in self.__dict__.keys():
-                return False
+        if len(key_check) > 0:
+            return False
 
-        test_data = np.all(checks)
-
-        return test_data
+        # Return the evaluation of the gathered checks
+        return np.all(checks)
 
     def __getitem__(self, key):
         """Retrieve items from the files attribute.
@@ -418,7 +403,7 @@ class Files(object):
             # Return filename generated on demand
             out = self.list_files_creator(key)
 
-        elif isinstance(key, slice):
+        else:
             try:
                 try:
                     # Assume key is integer (including list or slice)
@@ -431,21 +416,12 @@ class Files(object):
                                           'Date requested outside file ',
                                           'bounds.')))
 
-            if isinstance(key.start, dt.datetime):
+            if isinstance(key, slice) and isinstance(key.start, dt.datetime):
                 # Enforce exclusive slicing on datetime
-                if len(out) > 1:
-                    if out.index[-1] >= key.stop:
-                        out = out[:-1]
-                elif len(out) == 1:
-                    if out.index[0] >= key.stop:
-                        out = pds.Series([], dtype='string')
-        else:
-            try:
-                # Assume key is integer (including list or slice)
-                out = self.files.iloc[key]
-            except TypeError:
-                # The key must be something else, use alternative access
-                out = self.files.loc[key]
+                if len(out) > 1 and out.index[-1] >= key.stop:
+                    out = out[:-1]
+                elif len(out) == 1 and out.index[0] >= key.stop:
+                    out = pds.Series([], dtype='string')
 
         return out
 
