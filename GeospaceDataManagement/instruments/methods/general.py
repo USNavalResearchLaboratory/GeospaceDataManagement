@@ -23,6 +23,13 @@ import warnings
 import GeospaceDataManagement as gdm
 
 
+# Define standard clean warnings
+clean_warnings = {level: ''.join(['No cleaning routines available for ',
+                                  '{:platform} {:name} with tag {:tag} and',
+                                  ' inst_id {:inst_id} for level ', level])
+                  for level in ['clean', 'dusty', 'dirty']}
+
+
 def is_daily_file_cadence(file_cadence):
     """Evaluate file cadence to see if it is daily or greater than daily.
 
@@ -274,8 +281,9 @@ def is_fill_val(data, fill_val):
 
 def clean_warn(self):
     """Warn user that cleaning not yet available for this data set."""
-    warnings.warn(' '.join(('No cleaning routines available for',
-                            self.platform, self.name)))
+    log_msg = clean_warning[self.clean_level][0][2]
+    gdm.logger.warning(log_msg.format(platform=self.platform, name=self.name,
+                                      tag=self.tag, inst_id=self.inst_id))
 
     return
 
