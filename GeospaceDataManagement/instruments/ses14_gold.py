@@ -58,7 +58,6 @@ import functools
 
 from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments.nasa_methods import cdaweb
-from GeospaceDataManagement.instruments.nasa_methods import general as nasa_gen
 from GeospaceDataManagement.instruments.nasa_methods import ses14
 from GeospaceDataManagement import utils
 
@@ -77,14 +76,18 @@ inst_ids = {'': [tag for tag in tags.keys()]}
 # Instrument test attributes
 
 _test_dates = {'': {tag: dt.datetime(2020, 1, 1) for tag in tags.keys()}}
-_clean_warn = {inst_id: {tag: nasa_gen.clean_warnings
-                         for tag in inst_ids[inst_id]}
-               for inst_id in inst_ids.keys()}
+_clean_warn = {
+    inst_id: {tag: {level: [(
+        'logger', 'WARN', general.clean_warnings[level].format(
+            platform=platform, name=name, tag=tag, inst_id=inst_id))]
+                    for level in general.clean_warnings.keys()}
+              for tag in inst_ids[inst_id]}
+    for inst_id in inst_ids.keys()}
 
 # ----------------------------------------------------------------------------
 # Instrument methods
 
-init = functools.partial(nasa_gen.init, module=ses14, name=name)
+init = functools.partial(general.init, module=ses14, name=name)
 
 # No cleaning, use standard warning function instead
 clean = general.clean_warn

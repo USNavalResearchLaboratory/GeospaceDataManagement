@@ -107,9 +107,13 @@ _test_load_opt = {iid: {tag: {'combine_times': True}
 # TODO(#2): Remove when compliant with multi-day load tests
 _new_tests = {'high_res': {tag: False for tag in inst_ids['high_res']}}
 
-_clean_warn = {inst_id: {tag: nasa_gen.clean_warnings
-                         for tag in inst_ids[inst_id] if tag != 'sdr-imaging'}
-               for inst_id in inst_ids.keys()}
+_clean_warn = {
+    inst_id: {tag: {level: [(
+        'logger', 'WARN', general.clean_warnings[level].format(
+            platform=platform, name=name, tag=tag, inst_id=inst_id))]
+                    for level in general.clean_warnings.keys()}
+              for tag in inst_ids[inst_id] if tag != 'sdr-imaging'}
+    for inst_id in inst_ids.keys()}
 
 # ----------------------------------------------------------------------------
 # Instrument methods
@@ -129,12 +133,10 @@ def clean(self):
     if self.tag == "sdr-imaging":
         jhuapl.clean_by_dqi(self)
     else:
-        # Follow the same warning format as the general clean warning, but
-        # with additional information.
-        gdm.logger.warning(' '.join(['No cleaning routines available for',
-                                     self.platform, self.name, self.tag,
-                                     self.inst_id, 'at clean level',
-                                     self.clean_level]))
+        # Format the general clean warning
+        gdm.logger.warning(general.clean_warnings[self.clean_level].format(
+            platform=self.platform, name=self.name, tag=self.tag,
+            inst_id=self.inst_id))
     return
 
 

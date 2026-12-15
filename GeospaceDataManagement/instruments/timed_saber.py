@@ -80,9 +80,12 @@ multi_file_day = True
 # Instrument test attributes
 
 _test_dates = {'': {'': dt.datetime(2019, 1, 1)}}
-_clean_warn = {inst_id: {tag: nasa_gen.clean_warnings
-                         for tag in inst_ids[inst_id]}
-               for inst_id in inst_ids.keys()}
+_clean_warn = {
+    inst_id: {tag: {level: [(
+        'logger', 'WARN', general.clean_warnings[level].format(
+            platform=platform, name=name, tag=tag, inst_id=inst_id))]
+                    for level in general.clean_warnings.keys()}
+              for tag in inst_ids[inst_id]} for inst_id in inst_ids.keys()}
 
 # ----------------------------------------------------------------------------
 # Instrument methods

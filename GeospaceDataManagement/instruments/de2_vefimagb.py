@@ -88,7 +88,13 @@ directory_format = os.path.join('{platform}', '{name}', '{inst_id}')
 # Instrument test attributes
 
 _test_dates = {'': {tag: dt.datetime(1983, 1, 1) for tag in tags.keys()}}
-
+_clean_warn = {
+    inst_id: {tag: {level: [(
+        'logger', 'WARN', general.clean_warnings[level].format(
+            platform=platform, name=name, tag=tag, inst_id=inst_id))]
+                    for level in general.clean_warnings.keys()}
+              for tag in inst_ids[inst_id]}
+    for inst_id in inst_ids.keys()}
 
 # ----------------------------------------------------------------------------
 # Instrument methods
