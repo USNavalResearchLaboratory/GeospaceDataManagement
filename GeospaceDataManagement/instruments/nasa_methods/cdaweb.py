@@ -173,112 +173,144 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
     # Load data from any files provided
     if len(fnames) <= 0:
         gdm.logger.info("No filenames provided")
-        return xr.Dataset()
+        return xr.Dataset(None)
+
+    # Using cdflib wrapper to load the CDF and format data and meta data for
+    # GeospaceDataManagement using some assumptions. Depending upon your
+    # needs the resulting pandas DataFrame may need modification.
+    ldata = []
+
+    # Find unique files for monthly / yearly cadence.
+    # Arbitrary timestamp needed for comparison.
+    t0 = dt.datetime(2009, 1, 1)
+    if (t0 + file_cadence) > (t0 + dt.timedelta(days=1)):
+        lfnames = list(np.unique([fname[:-11] for fname in fnames]))
     else:
-        # Using cdflib wrapper to load the CDF and format data and meta data for
-        # GeospaceDataManagement using some assumptions. Depending upon your
-        # needs the resulting pandas DataFrame may need modification.
-        ldata = []
+        lfnames = fnames
 
-        # Find unique files for monthly / yearly cadence.
-        # Arbitrary timestamp needed for comparison.
-        t0 = dt.datetime(2009, 1, 1)
-        if (t0 + file_cadence) > (t0 + dt.timedelta(days=1)):
-            lfnames = list(np.unique([fname[:-11] for fname in fnames]))
-        else:
-            lfnames = fnames
+    for lfname in lfnames:
+        # Load the data and obtain a timestamp index
+        temp_data = load_cdf_and_format_times(lfname, epoch_name)
 
-        for lfname in lfnames:
-            try:
-                temp_data = cdf_to_xarray(lfname, to_datetime=True)
-            except (OverflowError, FileNotFoundError):
-                try:
-                    # cdflib is failing to do the datetime conversion correctly
-                    # in Python 3.14; this issue was logged in as:
-                    # https://github.com/lasp/cdflib/issues/353
-                    temp_data = cdf_to_xarray(lfname, to_datetime=False,
-                                              to_unixtime=True)
+        # If either load method worked, modify and save the temp data
+        if temp_data is not None:
+            # Remove any NaT values, if present
+            nat_mask = np.isnat(temp_data[epoch_name])
 
-                    # Convert from unix to UTC; use numpy time to remove
-                    # timestamp and allow NaT evaluation, to be consistent
-                    # with the output from the `to_datetime` option
-                    temp_data[epoch_name] = (
-                        (epoch_name), [
-                            pds.to_datetime(dt.datetime.fromtimestamp(
-                                int(temp_time),
-                                dt.timezone.utc)).to_datetime64()
-                            for temp_time in temp_data[epoch_name].values],
-                        temp_data[epoch_name].attrs)
-                except FileNotFoundError as ferr:
-                    gdm.logger.warning("unable to load {:}: {:}".format(
-                        lfname, str(ferr)))
-                    temp_data = None
+            if np.any(nat_mask):
+                temp_data = temp_data.where(~nat_mask, drop=True)
 
-            # If either load method worked, modify and save the temp data
-            if temp_data is not None:
-                # Remove any NaT values, if present
-                nat_mask = np.isnat(temp_data[epoch_name])
+            if drop_dims:
+                temp_data = temp_data.drop_dims(drop_dims)
 
-                if np.any(nat_mask):
-                    temp_data = temp_data.where(~nat_mask, drop=True)
+            if var_translation:
+                temp_data = temp_data.rename(var_translation)
 
-                if drop_dims:
-                    temp_data = temp_data.drop_dims(drop_dims)
+            ldata.append(temp_data)
 
-                if var_translation:
-                    temp_data = temp_data.rename(var_translation)
+    # Combine individual files together, concat along epoch
+    data = combine_cdf_xarray(ldata, epoch_name)
 
-                ldata.append(temp_data)
-
-        # Combine individual files together, concat along epoch
-        if len(ldata) > 1:
-            data = xr.combine_nested(ldata, epoch_name,
-                                     combine_attrs='drop_conflicts')
-
-            # Check and see if dimension dependence has changed
-            for var in data.data_vars.keys():
-                if data[var].dims != ldata[0][var].dims and (
-                        epoch_name not in ldata[0][var].dims):
-                    # Ensure the value does not change with time
-                    if np.all(data[var].values == ldata[0][var].values):
-                        # Remove the epoch depdendence
-                        data[var] = ldata[0][var]
-        elif len(ldata) == 1:
-            data = ldata[0]
-        else:
-            gdm.logger.warning("unable to load any data")
-            return xr.Dataset()
-
-    all_vars = utils.xarray_all_vars(data)
+    if data is None:
+        gdm.logger.warning("unable to load any data")
+        return xr.Dataset(None)
 
     # Drop metadata labels as desired
-    if drop_meta_labels is None:
-        drop_meta_labels = []
-    else:
-        drop_meta_labels = utils.files.listify(drop_meta_labels)
-
-    for mkey in drop_meta_labels:
-        for vkey in all_vars:
-            if mkey in data[vkey].attrs.keys():
-                del data[vkey].attrs[mkey]
+    if drop_meta_labels is not None:
+        drop_meta_labels(data, utils.meta.drop_meta_labels)
 
     # Convert output epoch name to 'time' for consistency
     if epoch_name != 'time':
-        if 'time' not in all_vars:
-            if epoch_name in data.dims:
-                data = data.rename({epoch_name: 'time'})
-            elif epoch_name in all_vars:
-                data = data.rename({epoch_name: 'time'})
-                wstr = ''.join(['Epoch label: "', epoch_name, '"',
-                                ' is not a dimension.'])
-                gdm.logger.warning(wstr)
-            else:
-                estr = ''.join(['Epoch label: "', epoch_name, '"',
-                                ' not found in loaded data, ',
-                                repr(all_vars)])
-                raise ValueError(estr)
-
+        gdm.instruments.methods.general.convert_epoch_name(data, epoch_name,
+                                                           'time')
         epoch_name = 'time'
+
+    return data
+
+
+def load_cdf_and_format_times(filename, epoch_name):
+    """Use CDFLIB to load data and handle timestamps it cannot.
+
+    Parameters
+    ----------
+    filename : str
+        CDF filename
+    epoch_name : str
+        Data key for epoch variable.  The epoch variable is expected to be an
+        array of integer or float values denoting time elapsed from an origin
+        specified by `epoch_origin` with units specified by `epoch_unit`. This
+        epoch variable will be converted to a `DatetimeIndex` for consistency
+        across GeospaceDataMangement instruments.
+
+    Returns
+    -------
+    data : xr.Dataset or NoneType
+        Dataset with a numpy.datetime64 time index or None if no data was loaded
+
+    """
+    try:
+        # Try CDFLIB's native timestamp handling
+        data = cdf_to_xarray(filename, to_datetime=True)
+    except (OverflowError, FileNotFoundError):
+        try:
+            # cdflib is failing to do the datetime conversion correctly
+            # in Python 3.14; this issue was logged in as:
+            # https://github.com/lasp/cdflib/issues/353
+            data = cdf_to_xarray(filename, to_datetime=False, to_unixtime=True)
+
+            # Convert from unix to UTC; use numpy time to remove timestamp and
+            # allow NaT evaluation, to be consistent with the output from the
+            # `to_datetime` option
+            data[epoch_name] = (
+                (epoch_name), [
+                    pds.to_datetime(dt.datetime.fromtimestamp(
+                        int(temp_time), dt.timezone.utc)).to_datetime64()
+                    for temp_time in data[epoch_name].values],
+                data[epoch_name].attrs)
+        except FileNotFoundError as ferr:
+            gdm.logger.warning("unable to load {:}: {:}".format(filename,
+                                                                str(ferr)))
+            data = None
+
+    return data
+
+
+def combine_cdf_xarray(data_list, epoch_name):
+    """Combine a list of xarray Datasets created by CDFLIB and adjust time.
+
+    Parameters
+    ----------
+    data_list : list-like
+        List of xarray Datasets
+    epoch_name : str
+        Data key for epoch variable.  The epoch variable is expected to be an
+        array of integer or float values denoting time elapsed from an origin
+        specified by `epoch_origin` with units specified by `epoch_unit`. This
+        epoch variable will be converted to a `DatetimeIndex` for consistency
+        across GeospaceDataMangement instruments.
+
+    Returns
+    -------
+    data : xr.Dataset or NoneType
+        Dataset with a numpy.datetime64 time index or None if no data was loaded
+
+    """
+    if len(data_list) > 1:
+        data = xr.combine_nested(data_list, epoch_name,
+                                 combine_attrs='drop_conflicts')
+
+        # Check and see if dimension dependence has changed
+        for var in data.data_vars.keys():
+            if data[var].dims != data_list[0][var].dims and (
+                    epoch_name not in data_list[0][var].dims):
+                # Ensure the value does not change with time
+                if np.all(data[var].values == data_list[0][var].values):
+                    # Remove the epoch depdendence
+                    data[var] = data_list[0][var]
+    elif len(data_list) == 1:
+        data = data_list[0]
+    else:
+        data = None
 
     return data
 
@@ -349,20 +381,15 @@ def download(date_array, data_path, tag='', inst_id='', mock_download_dir=None,
     for dl_date, fname in remote_files.items():
         # Format files for specific dates and download location
         # Year and day found in remote_dir: day is assumed to be day of year
+        date_kwargs = {'year': dl_date.year, 'hour': dl_date.hour,
+                       'min': dl_date.minute, 'sec': dl_date.second}
         if 'day' in remote_dir and 'month' not in remote_dir:
-            doy = dl_date.timetuple().tm_yday
-            formatted_remote_dir = remote_dir.format(year=dl_date.year,
-                                                     day=doy,
-                                                     hour=dl_date.hour,
-                                                     min=dl_date.minute,
-                                                     sec=dl_date.second)
+            date_kwargs['day'] = dl_date.timetuple().tm_yday
         else:
-            formatted_remote_dir = remote_dir.format(year=dl_date.year,
-                                                     month=dl_date.month,
-                                                     day=dl_date.day,
-                                                     hour=dl_date.hour,
-                                                     min=dl_date.minute,
-                                                     sec=dl_date.second)
+            date_kwargs['day'] = dl_date.day
+            date_kwargs['month'] = dl_date.month
+
+        formatted_remote_dir = remote_dir.format(**date_kwargs)
 
         if mock_download_dir is None:
             remote_path = '/'.join((remote_url.strip('/'),
