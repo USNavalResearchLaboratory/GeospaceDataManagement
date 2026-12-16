@@ -116,6 +116,6 @@ def load(fnames, tag='', inst_id='', make_strict_time_flag=True):
     data = cdaweb.load_xarray(fnames, tag=tag, inst_id=inst_id)
 
     if make_strict_time_flag:
-        general.distinguish_duplicate_times(data, 'time', 'us')
+        general.distinguish_duplicate_times(data, 'Epoch', 'us')
 
     return data
