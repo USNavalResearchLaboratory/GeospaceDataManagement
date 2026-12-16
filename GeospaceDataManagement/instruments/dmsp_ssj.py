@@ -67,8 +67,9 @@ import pandas as pds
 import warnings
 
 import GeospaceDataManagement as gdm
+from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments.madrigal_methods import dmsp
-from GeospaceDataManagement.instruments.madrigal_methods import general
+from GeospaceDataManagement.instruments.madrigal_methods import mad_gen
 from GeospaceDataManagement.utils.time import create_date_range
 
 # ----------------------------------------------------------------------------
@@ -84,7 +85,7 @@ madrigal_inst_code = 180
 madrigal_tag = {'': {'abi': '17110'}}
 
 # Local attributes
-dmsp_fname = general.madrigal_file_format_str(madrigal_inst_code)
+dmsp_fname = mad_gen.madrigal_file_format_str(madrigal_inst_code)
 supported_tags = {inst_id: {tag: dmsp_fname for tag in inst_ids[inst_id]}
                   for inst_id in inst_ids.keys()}
 remote_tags = {
@@ -107,7 +108,7 @@ _clean_warn = {'': {'abi': {'dirty': [('warning', UserWarning,
 def init(self):
     """Initialize the Instrument object with values specific to DMSP IVM."""
     self.acknowledgements = ''.join([
-        general.cedar_rules(), '\nThe Air Force Research Laboratory Auroral ',
+        mad_gen.cedar_rules(), '\nThe Air Force Research Laboratory Auroral ',
         'Boundary Index (ABI) was provided by the United States Air Force ',
         'Research Laboratory, Kirtland Air Force Base, New Mexico.\n',
         'Please send a copy of all publications that use the ABI to Dr. ',
@@ -160,12 +161,12 @@ def clean(self):
 # Use the default Madrigal and GeospaceDataManagement methods
 
 # Support listing the local files
-list_files = functools.partial(general.list_files,
+list_files = functools.partial(mad_gen.list_files,
                                supported_tags=supported_tags,
                                file_cadence=pds.DateOffset(years=1))
 
 # Set the list_remote_files routine
-list_remote_files = functools.partial(general.list_remote_files,
+list_remote_files = functools.partial(mad_gen.list_remote_files,
                                       inst_code=madrigal_inst_code,
                                       kindats=madrigal_tag,
                                       supported_tags=remote_tags)
@@ -212,7 +213,7 @@ def load(fnames, tag='', inst_id=''):
     load_fnames, file_dates = general.retrieve_unique_filenames(fnames)
 
     # Load the data and metadata
-    data = general.load(load_fnames, tag=tag, inst_id=inst_id)
+    data = mad_gen.load(load_fnames, tag=tag, inst_id=inst_id)
 
     # If there is a date range, downselect here
     if len(file_dates) > 0:
@@ -273,7 +274,7 @@ def download(date_array, tag='', inst_id='', data_path=None,
             dt.datetime(date_array[0].year, 1, 1), date_array[-1], freq='YS')
 
     # Download the remote files
-    general.download(date_array, inst_code=str(madrigal_inst_code),
+    mad_gen.download(date_array, inst_code=str(madrigal_inst_code),
                      kindat=madrigal_tag[inst_id][tag], data_path=data_path,
                      mock_download_dir=mock_download_dir, user=user,
                      password=password, file_type=file_type)
