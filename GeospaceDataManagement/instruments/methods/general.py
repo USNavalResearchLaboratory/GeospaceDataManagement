@@ -306,7 +306,8 @@ def distinguish_duplicate_times(data, epoch_name='time', time_inc_unit="us"):
 
     """
     # Identify indices where times are the same
-    same_ind = np.where(data['time'][:-1].values == data['time'][1:].values)
+    same_ind = np.where(data[epoch_name][:-1].values
+                        == data[epoch_name][1:].values)
 
     # If there are non-unique times, adjust them
     if len(same_ind[0]) > 0:
@@ -317,14 +318,14 @@ def distinguish_duplicate_times(data, epoch_name='time', time_inc_unit="us"):
                                     'second timestamp.']))
 
         # Create a copy of the times that can be altered
-        new_times = np.array(data['time'].values)
+        new_times = np.array(data[epoch_name].values)
 
         # Alter the second unique time
         for sind in same_ind[0]:
             new_times[sind + 1] += np.timedelta64(1, time_inc_unit)
 
         # Assign new unique time data and save any meta data
-        data['time'] = (('time'), new_times, data['time'].attrs)
+        data[epoch_name] = ((epoch_name), new_times, data[epoch_name].attrs)
 
     return
 
