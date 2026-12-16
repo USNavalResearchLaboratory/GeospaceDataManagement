@@ -17,7 +17,10 @@
 
 import datetime as dt
 import numpy as np
+import os
 import pandas as pds
+import shutil
+import zipfile
 
 import GeospaceDataManagement as gdm
 
@@ -408,3 +411,61 @@ def convert_epoch_name(data, old_epoch, new_epoch):
                             ' not found in loaded data, ', repr(all_vars)])
             raise ValueError(estr)
     return
+
+
+def mock_download(mock_download_dir, remote_filename, data_path, local_filename,
+                  zip_method=None, zip_path=''):
+    """Copy a downloaded file into the desired directory.
+
+    Parameters
+    ----------
+    mock_download_dir : str
+        Directory where the previously downloaded files are stored
+    remote_filename : str
+        Name of the file in the mock download directory
+    data_path : str
+        Directory path managed by GeospaceDataManagement
+    local_filename : str
+        Desired local filename for future access by GeospaceDataManagement
+    zip_method : str or NoneType
+        'zip' to use `zipfile` to extract file(s) from an archive or None if
+        unzipping is not necessary (default=None)
+    zip_path : str
+        Optional directory that a zip archive should be moved to when unzipping,
+        only used if `zip_method` is active and the path exists (default='')
+
+    Return
+    ------
+    success : bool
+        True if all operations succeeded, False if there was an issue
+
+    """
+    success = False
+    # Set the remote filename
+    remote_file = os.path.join(mock_download_dir, remote_filename)
+
+    # Set the local filename
+    if zip_method is None:
+        local_file = os.path.join(data_path, local_filename)
+    elif os.path.isdir(zip_path):
+        local_file = os.path.join(zip_path, local_filename)
+    else:
+        local_file = remote_file
+
+    # Copy the remote file to the desired location
+    if os.path.isfile(remote_file):
+        if zip_method is None:
+            shutil.copyfile(remote_file, local_file)
+            success = os.path.isfile(local_file)
+        elif zip_method == 'zip':
+            if local_file != remote_file:
+                shutil.copyfile(remote_file, local_file)
+
+            with zipfile.ZipFile(local_file, 'r') as open_zip:
+                open_zip.extractall(data_path)
+            success = True
+        else:
+            gdm.logger.warning('{:} is not a recognized zip method'.format(
+                zip_method))
+
+    return success
