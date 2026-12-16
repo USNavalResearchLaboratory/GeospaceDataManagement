@@ -18,7 +18,6 @@ import numpy as np
 import os
 import pandas as pds
 import requests
-import shutil
 import tempfile
 from time import sleep
 import xarray as xr
@@ -29,6 +28,7 @@ from cdasws import CdasWs
 from cdflib.xarray import cdf_to_xarray
 
 import GeospaceDataManagement as gdm
+from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement import utils
 
 
@@ -101,8 +101,8 @@ def try_inst_dict(inst_id, tag, supported_tags):
     Returns
     -------
     inst_dict : dict or str
-        dictionary containing file location in spdf archive, or dataset ID for
-        cdasws
+        dictionary containing file location in SPDF archive, or dataset ID for
+        CDAsws
 
     Raises
     ------
@@ -221,8 +221,7 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
 
     # Convert output epoch name to 'time' for consistency
     if epoch_name != 'time':
-        gdm.instruments.methods.general.convert_epoch_name(data, epoch_name,
-                                                           'time')
+        general.convert_epoch_name(data, epoch_name, 'time')
         epoch_name = 'time'
 
     return data
@@ -420,20 +419,10 @@ def download(date_array, data_path, tag='', inst_id='', mock_download_dir=None,
             # Pause to avoid excessive pings to server
             sleep(0.2)
         else:
-            remote_file = os.path.join(mock_download_dir, fname)
-            local_file = os.path.join(
-                data_path if zip_method is None else temp_dir.name, fname)
-
-            if os.path.isfile(remote_file):
-                shutil.copyfile(remote_file, local_file)
-
-                if zip_method == 'zip':
-                    with zipfile.ZipFile(local_file, 'r') as open_zip:
-                        open_zip.extractall(data_path)
-                elif zip_method is not None:
-                    gdm.logger.warning(
-                        '{:} is not a recognized zip method'.format(zip_method))
-            else:
+            zip_path = '' if zip_method is None else temp_dir.name
+            success = general.mock_download(mock_download_dir, fname, data_path,
+                                            zip_method, zip_path)
+            if not success:
                 gdm.logger.info(''.join([
                     "Data not downloaded for ", dl_date.strftime('%d %B %Y'),
                     ", date may be out of range for the database or data may ",
@@ -519,12 +508,12 @@ def cdas_download(date_array, data_path, tag='', inst_id='',
     for rfile in remote_files:
         # Construct the local filename
         fname = rfile.split('/')[-1]
-        saved_local_fname = os.path.join(data_path, fname)
 
         if mock_download_dir is None:
             # Perform download
             gdm.logger.info(' '.join(('Attempting to download file: ',
                                       rfile)))
+            saved_local_fname = os.path.join(data_path, fname)
             try:
                 with requests.get(rfile) as req:
                     if req.status_code != 404:
@@ -538,14 +527,13 @@ def cdas_download(date_array, data_path, tag='', inst_id='',
             except requests.exceptions.RequestException as exception:
                 gdm.logger.info(' '.join((str(exception), '- File: "', rfile,
                                           '" Is not available')))
+
             # Pause to avoid excessive pings to server
             sleep(0.2)
         else:
-            remote_file = os.path.join(mock_download_dir, fname)
-
-            if os.path.isfile(remote_file):
-                shutil.copyfile(remote_file, saved_local_fname)
-            else:
+            success = general.mock_download(mock_download_dir, fname, data_path,
+                                            fname)
+            if not success:
                 gdm.logger.info(''.join([
                     "Data not downloaded, date may be out of range for the ",
                     "database or data may have been saved to an unexpected ",
@@ -616,96 +604,17 @@ def list_remote_files(tag='', inst_id='', start=None, stop=None,
     # Ensure the provided combination of tags are correct
     inst_dict = try_inst_dict(inst_id, tag, supported_tags)
 
-    # Naming scheme for files on the CDAWeb server
-    format_str = '/'.join((inst_dict['remote_dir'].strip('/'),
-                           inst_dict['fname']))
+    # Build the strings needed to construct the desired remote filenames
+    format_str, format_dir, search_dir, targets = format_spdf_server_strs(
+        inst_dict)
 
-    # Break string format into path and filename
-    dir_split = os.path.split(format_str)
+    # Build a list of potential SPDF URLs
+    url_list = build_spdf_url_list(start, stop, remote_url, search_dir,
+                                   format_dir)
 
-    # Parse the path to find the number of levels to search
-    format_dir = dir_split[0]
-    search_dir = utils.files.construct_searchstring_from_format(format_dir)
-    n_layers = len(search_dir['keys'])
-
-    # Only keep file portion of format
-    format_str = dir_split[-1]
-
-    # Generate list of targets to identify files
-    search_dict = utils.files.construct_searchstring_from_format(format_str)
-    targets = [x.strip('?') for x in search_dict['string_blocks'] if len(x) > 0]
-
-    # Remove any additional '?' characters that the user may have supplied
-    new_targets = []
-    for target in targets:
-        tstrs = target.split('?')
-        for tstr in tstrs:
-            if tstr != '':
-                new_targets.append(tstr)
-    targets = new_targets
-
-    remote_dirs = []
-    for level in range(n_layers + 1):
-        remote_dirs.append([])
-    remote_dirs[0] = ['']
-
-    # Build a list of files using each filename target as a goal
-    full_files = []
-
-    if start is None and stop is None:
-        # Use the topmost directory without variables
-        url_list = ['/'.join((remote_url,
-                              search_dir['string_blocks'][0]))]
-    elif start is not None:
-        stop = dt.datetime.now() if (stop is None) else stop
-
-        if 'year' in search_dir['keys']:
-            url_list = []
-            if 'month' in search_dir['keys']:
-                search_times = pds.date_range(start,
-                                              stop + pds.DateOffset(months=1),
-                                              freq='ME')
-                for time in search_times:
-                    subdir = format_dir.format(year=time.year, month=time.month)
-                    url_list.append('/'.join((remote_url, subdir)))
-            else:
-                if 'day' in search_dir['keys']:
-                    search_times = pds.date_range(start, stop
-                                                  + pds.DateOffset(days=1),
-                                                  freq='D')
-                else:
-                    search_times = pds.date_range(start, stop
-                                                  + pds.DateOffset(years=1),
-                                                  freq='YE')
-                for time in search_times:
-                    doy = int(time.strftime('%j'))
-                    subdir = format_dir.format(year=time.year, day=doy)
-                    url_list.append('/'.join((remote_url, subdir)))
-    try:
-        for top_url in url_list:
-            for level in range(n_layers + 1):
-                for directory in remote_dirs[level]:
-                    temp_url = '/'.join((top_url.strip('/'), directory))
-                    soup = BeautifulSoup(requests.get(temp_url).content,
-                                         "lxml")
-                    links = soup.find_all('a', href=True)
-                    for link in links:
-                        # If there is room to go down, look for directories
-                        if link['href'].count('/') == 1:
-                            remote_dirs[level + 1].append(link['href'])
-                        else:
-                            # If at the endpoint, add matching files to list
-                            add_file = True
-                            for target in targets:
-                                if link['href'].count(target) == 0:
-                                    add_file = False
-                            if add_file:
-                                full_files.append(link['href'])
-    except requests.exceptions.ConnectionError as merr:
-        raise type(merr)(''.join((str(merr), ' GeospaceDataManagement -> ',
-                                  'Request potentially exceeds the server ',
-                                  'limit. Please try again using a smaller ',
-                                  'data range.')))
+    # Build a list of files using each filename target as a goal at the
+    # remote data base
+    full_files = scrape_spdf_file_list(url_list, search_dir, targets)
 
     # Parse remote filenames to get date information
     if delimiter is None:
@@ -713,16 +622,21 @@ def list_remote_files(tag='', inst_id='', start=None, stop=None,
     else:
         stored = utils.files.parse_delimited_filenames(full_files, format_str,
                                                        delimiter)
+
     # Process the parsed filenames and return a properly formatted Series
     stored_list = utils.files.process_parsed_filenames(stored,
                                                        two_digit_year_break)
 
     # Downselect to user-specified dates, if needed
     if start is not None:
+        # Limit to times begining at the start time
         mask = (stored_list.index >= start)
+
         if stop is not None:
-            stop_point = (stop + pds.DateOffset(days=1))
-            mask = mask & (stored_list.index < stop_point)
+            # Limit to times below the end point; assumes inclusivity of one day
+            end_point = (stop + pds.DateOffset(days=1))
+            mask = mask & (stored_list.index < end_point)
+
         stored_list = stored_list[mask]
 
     return stored_list
@@ -824,3 +738,183 @@ def cdas_list_remote_files(tag='', inst_id='', start=None, stop=None,
         file_list = [f['Name'] for f in og_files[1]]
 
     return file_list
+
+
+def format_spdf_server_strs(inst_dict):
+    """Format the strings needed to construct a list of CDAWeb filenames.
+
+    Parameters
+    ----------
+    inst_dict : dict
+        dictionary containing file location in SPDF archive
+
+    Returns
+    -------
+    format_str : str
+        Formatting string for the filename
+    format_dir : str
+        Formatting string for the directory
+    search_dir : dict
+        An output dict with the following keys:
+        - 'search_string' (format_str with data to be parsed replaced with ?)
+        - 'keys' (keys for data to be parsed)
+        - 'type' (type of data expected for each key to be parsed)
+        - 'lengths' (string length for data to be parsed)
+        - 'string_blocks' (the filenames are broken into fixed width segments).
+    targets : list
+        List of targets used to identify files
+
+    """
+    # Naming scheme for files on the SPDF CDAWeb server
+    format_str = '/'.join((inst_dict['remote_dir'].strip('/'),
+                           inst_dict['fname']))
+
+    # Break string format into path and filename
+    dir_split = os.path.split(format_str)
+
+    # Parse the path to find the number of levels to search
+    format_dir = dir_split[0]
+    search_dir = utils.files.construct_searchstring_from_format(format_dir)
+
+    # Only keep file portion of format
+    format_str = dir_split[-1]
+
+    # Generate list of targets to identify files
+    search_dict = utils.files.construct_searchstring_from_format(format_str)
+    targets = [x.strip('?') for x in search_dict['string_blocks'] if len(x) > 0]
+
+    # Remove any additional '?' characters that the user may have supplied
+    new_targets = []
+    for target in targets:
+        tstrs = target.split('?')
+        for tstr in tstrs:
+            if tstr != '':
+                new_targets.append(tstr)
+    targets = new_targets
+
+    return format_str, format_dir, search_dir, targets
+
+
+def build_spdf_url_list(start, stop, remote_url, search_dir, format_dir):
+    """Construct a list of SPDF URLs to search for the desired files.
+
+    Parameters
+    ----------
+    start : dt.datetime or NoneType
+        Starting time
+    stop : dt.datetime or NoneType
+        Ending time, inclusive
+    remote_url : str
+        Top level URL
+    search_dir : dict
+        An output dict with the following keys:
+        - 'search_string' (format_str with data to be parsed replaced with ?)
+        - 'keys' (keys for data to be parsed)
+        - 'type' (type of data expected for each key to be parsed)
+        - 'lengths' (string length for data to be parsed)
+        - 'string_blocks' (the filenames are broken into fixed width segments).
+    format_dir : str
+        Formatting string for the directory
+
+    Returns
+    -------
+    url_list : list
+        List of SPDF URLs
+
+    """
+    if start is None or 'year' not in search_dir['keys']:
+        # Use the topmost directory without variables if there are not
+        # enough time variable to construct a directory list
+        url_list = ['/'.join((remote_url, search_dir['string_blocks'][0]))]
+
+    elif 'year' in search_dir['keys']:
+        # Initialize the output and stopping time
+        url_list = []
+        stop = dt.datetime.now() if (stop is None) else stop
+
+        if 'month' in search_dir['keys']:
+            search_times = pds.date_range(start,
+                                          stop + pds.DateOffset(months=1),
+                                          freq='ME')
+            for time in search_times:
+                subdir = format_dir.format(year=time.year, month=time.month)
+                url_list.append('/'.join((remote_url, subdir)))
+        else:
+            if 'day' in search_dir['keys']:
+                search_times = pds.date_range(start,
+                                              stop + pds.DateOffset(days=1),
+                                              freq='D')
+            else:
+                search_times = pds.date_range(start,
+                                              stop + pds.DateOffset(years=1),
+                                              freq='YE')
+            for time in search_times:
+                doy = int(time.strftime('%j'))
+                subdir = format_dir.format(year=time.year, day=doy)
+                url_list.append('/'.join((remote_url, subdir)))
+
+    return url_list
+
+
+def scrape_spdf_file_list(url_list, search_dir, targets):
+    """Cycle through the SPDF remote directories for appropriate filenames.
+
+    Parameters
+    ----------
+    url_list : list
+        List of SPDF URLs
+    search_dir : dict
+        An output dict with the following keys:
+        - 'search_string' (format_str with data to be parsed replaced with ?)
+        - 'keys' (keys for data to be parsed)
+        - 'type' (type of data expected for each key to be parsed)
+        - 'lengths' (string length for data to be parsed)
+        - 'string_blocks' (the filenames are broken into fixed width segments).
+    targets : list
+        List of targets used to identify files
+
+    Parameters
+    ----------
+    full_files : list
+        List of file URLs from SPDF
+
+    Raises
+    ------
+    ConnectionError
+        A requests exception for the connection failure.
+
+    """
+    # Build a list of potential remote directories
+    lnum = len(search_dir['keys']) + 1
+    remote_dirs = [[''] if level == 0 else [] for level in range(lnum)]
+
+    # Build a list of files using each filename target as a goal at the
+    # remote data base
+    full_files = []
+    try:
+        for top_url in url_list:
+            for level in range(lnum):
+                for directory in remote_dirs[level]:
+                    temp_url = '/'.join((top_url.strip('/'), directory))
+                    soup = BeautifulSoup(requests.get(temp_url).content,
+                                         "lxml")
+                    links = soup.find_all('a', href=True)
+                    for link in links:
+                        # If there is room to go down, look for directories
+                        if link['href'].count('/') == 1:
+                            remote_dirs[level + 1].append(link['href'])
+                        else:
+                            # If at the endpoint, add matching files to list
+                            add_file = True
+                            for target in targets:
+                                if link['href'].count(target) == 0:
+                                    add_file = False
+                            if add_file:
+                                full_files.append(link['href'])
+    except requests.exceptions.ConnectionError as merr:
+        raise type(merr)(''.join((str(merr), ' GeospaceDataManagement -> ',
+                                  'Request potentially exceeds the server ',
+                                  'limit. Please try again using a smaller ',
+                                  'data range.')))
+
+    return full_files
