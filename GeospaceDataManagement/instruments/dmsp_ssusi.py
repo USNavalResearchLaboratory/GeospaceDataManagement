@@ -307,7 +307,7 @@ def list_remote_files(tag='', inst_id='', start=None, stop=None):
     supported_tags[inst_id][tag]['fname'] = file_fmts[0]
     if file_fmts[0] == file_fmts[1]:
         file_list = cdaweb.list_remote_files(tag=tag, inst_id=inst_id,
-                                             start=start, top=stop,
+                                             start=start, stop=stop,
                                              supported_tags=supported_tags)
     else:
         # Get the first set of files
