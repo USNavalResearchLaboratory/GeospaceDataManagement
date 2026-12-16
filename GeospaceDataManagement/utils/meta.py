@@ -341,7 +341,7 @@ def drop_meta_labels(data, drop_labels, vars_only=False):
     drop_labels = gdm.utils.listify(drop_labels)
 
     # Get all the variables
-    all_vars = utils.xarray_all_vars(data)
+    all_vars = gdm.utils.xarray_all_vars(data)
 
     # Cycle through all meta data attribute keys
     for mkey in drop_labels:
