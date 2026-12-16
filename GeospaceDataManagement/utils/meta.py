@@ -321,3 +321,38 @@ def rename_meta_labels(data, meta_translation, variables=None):
                 del data[var].attrs[mkey]
 
     return
+
+
+def drop_meta_labels(data, drop_labels, vars_only=False):
+    """Remove meta data from a dataset.
+
+    Parameters
+    ----------
+    data : xr.Dataset
+        Dataset with data and meta data
+    drop_labels : list-like
+        List of meta data keys to remove
+    vars_only : bool
+        If True, will only remove meta data from data variables, if False will
+        also drop top-level meta data attributes (default=False)
+
+    """
+    # Ensure input is list-like and not a single string
+    drop_labels = gdm.utils.listify(drop_labels)
+
+    # Get all the variables
+    all_vars = utils.xarray_all_vars(data)
+
+    # Cycle through all meta data attribute keys
+    for mkey in drop_labels:
+        if not vars_only:
+            # Remove the top-level meta data
+            if mkey in data.attrs.keys():
+                del data.attrs[mkey]
+
+        # Remove the variable-level meta data
+        for vkey in all_vars:
+            if mkey in data[vkey].attrs.keys():
+                del data[vkey].attrs[mkey]
+
+    return
