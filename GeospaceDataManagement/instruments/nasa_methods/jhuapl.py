@@ -182,8 +182,6 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
     inst_id : str
         Instrument ID name used to identify different instrument carriers
         (default='')
-    pandas_format : bool
-        False for xarray format, True for pandas (default=False)
     strict_dim_check : bool
         Used for xarray data. If True, warn the user that the desired epoch,
         'TIME_DAY', is not present as a dimension in the NetCDF file.  If False,
@@ -203,50 +201,9 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
     the data format and GeospaceDataManagement file expectations.
 
     """
-    # Initialize the output
-    data = xr.Dataset()
-
     # Define the input variables and working variables
-    load_time = 'TIME_DAY'
-    time_vars = ['YEAR_DAY', 'DOY_DAY', 'TIME_EPOCH_DAY', 'YEAR_NIGHT',
-                 'DOY_NIGHT', 'TIME_NIGHT', 'TIME_EPOCH_NIGHT']
-    coords = ['PIERCEPOINT_NIGHT_ALTITUDE', 'PIERCEPOINT_DAY_LATITUDE',
-              'PIERCEPOINT_DAY_LONGITUDE', 'PIERCEPOINT_DAY_ALTITUDE']
-    time_dims = ['time']
-    rename_dims = {}
-    swap_dims = {'nAlongDay': 'time'}
-
-    if tag in ['sdr-imaging', 'sdr-disk', 'sdr2-disk']:
-        time_vars.extend(["YEAR_DAY_AURORAL", "DOY_DAY_AURORAL",
-                          "TIME_DAY_AURORAL", "TIME_EPOCH_DAY_AURORAL"])
-        coords.extend(['PIERCEPOINT_DAY_LATITUDE_AURORAL',
-                       'PIERCEPOINT_DAY_LONGITUDE_AURORAL',
-                       'PIERCEPOINT_DAY_ALTITUDE_AURORAL',
-                       'PIERCEPOINT_DAY_SZA_AURORAL', 'PIERCEPOINT_NIGHT_SZA',
-                       'PIERCEPOINT_NIGHT_LONGITUDE',
-                       'PIERCEPOINT_NIGHT_LATITUDE'])
-        time_dims.append('time_auroral')
-        rename_dims['nAlongDayAur'] = 'time_auroral'
-        rename_dims['nCrossDay'] = 'nCross'
-        rename_dims['nCrossNight'] = 'nCross'
-
-        time_dims.append('time_night')
-        rename_dims['nAlongNight'] = 'time_night'
-    elif tag == 'sdr-spectrograph':
-        coords.extend(['PIERCEPOINT_NIGHT_ZENITH_ANGLE',
-                       'PIERCEPOINT_NIGHT_SAZIMUTH',
-                       'PIERCEPOINT_DAY_ZENITH_ANGLE',
-                       'PIERCEPOINT_DAY_SAZIMUTH',
-                       'PIERCEPOINT_DAY_ZENITH_ANGLE',
-                       'PIERCEPOINT_NIGHT_ZENITH_ANGLE'])
-
-        if inst_id == 'low_res':
-            time_vars.extend(["YEAR_GAIM_DAY", "DOY_GAIM_DAY", "TIME_GAIM_DAY",
-                              "TIME_GAIM_NIGHT", "YEAR_GAIM_NIGHT",
-                              "DOY_GAIM_NIGHT"])
-            time_dims.extend(['time_gaim_day', 'time_gaim_night'])
-            rename_dims['nAlongGAIMDay'] = 'time_gaim_day'
-            rename_dims['nAlongGAIMNight'] = 'time_gaim_night'
+    (load_time, time_vars, coords, time_dims, rename_dims,
+     swap_dims) = assign_sdr_coords_dims(tag, inst_id)
 
     # CDAWeb stores these files in the NetCDF format instead of the CDF format
     inners = None
@@ -257,11 +214,6 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
         sdata = load_netcdf(fname, epoch_name=load_time, epoch_unit='s',
                             decode_times=False,
                             strict_dim_check=strict_dim_check)
-
-        # Calculate the time for this data file. The `load_netcdf` routine
-        # converts the 'TIME' parameter (seconds of day) into datetime using
-        # the UNIX epoch as the date offset
-        ftime = build_dtimes(sdata, '_DAY', dt.datetime(1970, 1, 1))
 
         # Ensure identical day and night dimensions for GUVI
         if name == 'guvi':
@@ -278,23 +230,8 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
         # Combine identical dimensions and rename some time dimensions
         sdata = sdata.rename_dims(rename_dims)
 
-        if tag in ['sdr-imaging', 'sdr-disk', 'sdr2-disk']:
-            sdata = sdata.assign(time_auroral=build_dtimes(sdata,
-                                                           '_DAY_AURORAL'))
-        elif tag == 'sdr-spectrograph' and inst_id == 'low_res':
-            sdata = sdata.assign(time_gaim_day=build_dtimes(
-                sdata, '_GAIM_DAY'), time_gaim_night=build_dtimes(
-                    sdata, '_GAIM_NIGHT'))
-
-        # Test that day and night times are consistent
-        if name == 'guvi':
-            max_diff = 1.0
-            for i, ntime in enumerate(build_dtimes(sdata, '_NIGHT')):
-                diff_sec = abs(ntime - ftime[i]).total_seconds()
-                if diff_sec > max_diff:
-                    raise ValueError(''.join(['Day and night times differ by ',
-                                              '{:.3f} s >= {:.3f} s'.format(
-                                                  diff_sec, max_diff)]))
+        # Get and adjust the time dimensions
+        ftime = adjust_sdr_times(sdata, name, tag, inst_id)
 
         # Remove redundant time variables and rname the 'nAlong' dimension
         sdata = sdata.drop_vars(time_vars).swap_dims(swap_dims)
@@ -335,64 +272,211 @@ def load_sdr_aurora(fnames, name='', tag='', inst_id='', strict_dim_check=True,
     if 'nCross' in sdata:
         sdata['nCross'].attrs['desc'] = 'Number of cross-track observations'
 
-    # Combine all time dimensions
+    # Combine all time dimensions and sort by all of them
     if inners is not None:
-        if combine_times:
-            data_list = expand_xarray_dims(
-                [inners[dim] if dim == 'time' else
-                 inners[dim].rename_dims({dim: 'time'})
-                 for dim in time_dims], dims_equal=False)
-        else:
-            data_list = [inners[dim] for dim in time_dims]
+        data = combine_sdr_time_dims(inners, sdata, name, tag, combine_times,
+                                     time_dims, coords)
+    else:
+        data = xr.Dataset(None)
 
-        # Combine all the data, indexing along time
-        data = xr.merge(data_list)
+    return data
 
-        if name == 'ssusi':
-            # Data may not contain both day and night values
-            bad_coords = [coord for coord in coords
-                          if coord not in data.data_vars.keys()]
 
-            if len(bad_coords) == 4:
-                # Ensure the time of day is consisent
-                tod = bad_coords[0].split("_")[1]
-                if np.any([coord.find(tod) < 0 for coord in bad_coords]):
-                    raise ValueError('Some {:} coordinates are missing'.format(
-                        tod))
+def assign_sdr_coords_dims(tag, inst_id):
+    """Assign the variable, dimension, and coordinate information for SDR data.
 
-                coords = [coord for coord in coords if coord not in bad_coords]
-            elif len(bad_coords) == len(coords):
-                raise ValueError('All coordiantes are missing from data')
-            elif len(bad_coords) > 0:
-                raise ValueError(''.join(['Unexpected amount of coordinates ',
-                                          'missing from data: {:}'.format(
-                                              bad_coords)]))
+    Parameters
+    ----------
+    tag : str
+        Tag name used to identify particular data set to be loaded
+    inst_id : str
+        Instrument ID name used to identify different instrument carriers
 
-        # Set additional coordinates
-        data = data.set_coords(coords).assign_coords({'time': data['time']})
-        if tag in ['sdr-imaging', 'sdr-disk', 'sdr2-disk']:
-            # Get the additional coordinates to assign
-            add_coords = {'nchan': ["121.6nm", "130.4nm", "135.6nm", "LBHshort",
-                                    "LBHlong"],
-                          "nchanAur": ["121.6nm", "130.4nm", "135.6nm",
-                                       "LBHshort", "LBHlong"]}
-            for dvar in sdata.data_vars.keys():
-                if dvar.find('nCross') == 0:
-                    # Identify all cross-track variables
-                    add_coords[dvar] = sdata[dvar].data
+    Returns
+    -------
+    load_time : str
+        Original time variable name
+    time_vars : list
+        Complete list of time variables
+    coords : list
+        Complete list of coordinates
+    time_dims : list
+        List of time dimensions in final file
+    rename_dims : dict
+        Dictionary of original and final dimension names
+    swap_dims : dict
+        Dictionary of original and swapped dimension names
+
+    """
+    # Initalize the outputs
+    load_time = 'TIME_DAY'
+    time_vars = ['YEAR_DAY', 'DOY_DAY', 'TIME_EPOCH_DAY', 'YEAR_NIGHT',
+                 'DOY_NIGHT', 'TIME_NIGHT', 'TIME_EPOCH_NIGHT']
+    coords = ['PIERCEPOINT_NIGHT_ALTITUDE', 'PIERCEPOINT_DAY_LATITUDE',
+              'PIERCEPOINT_DAY_LONGITUDE', 'PIERCEPOINT_DAY_ALTITUDE']
+    time_dims = ['time']
+    rename_dims = {}
+    swap_dims = {'nAlongDay': 'time'}
+
+    # Adjust the outputs based on each instrument
+    if tag in ['sdr-imaging', 'sdr-disk', 'sdr2-disk']:
+        time_vars.extend(["YEAR_DAY_AURORAL", "DOY_DAY_AURORAL",
+                          "TIME_DAY_AURORAL", "TIME_EPOCH_DAY_AURORAL"])
+        coords.extend(['PIERCEPOINT_DAY_LATITUDE_AURORAL',
+                       'PIERCEPOINT_DAY_LONGITUDE_AURORAL',
+                       'PIERCEPOINT_DAY_ALTITUDE_AURORAL',
+                       'PIERCEPOINT_DAY_SZA_AURORAL', 'PIERCEPOINT_NIGHT_SZA',
+                       'PIERCEPOINT_NIGHT_LONGITUDE',
+                       'PIERCEPOINT_NIGHT_LATITUDE'])
+        time_dims.append('time_auroral')
+        rename_dims['nAlongDayAur'] = 'time_auroral'
+        rename_dims['nCrossDay'] = 'nCross'
+        rename_dims['nCrossNight'] = 'nCross'
+
+        time_dims.append('time_night')
+        rename_dims['nAlongNight'] = 'time_night'
+    elif tag == 'sdr-spectrograph':
+        coords.extend(['PIERCEPOINT_NIGHT_ZENITH_ANGLE',
+                       'PIERCEPOINT_NIGHT_SAZIMUTH',
+                       'PIERCEPOINT_DAY_ZENITH_ANGLE',
+                       'PIERCEPOINT_DAY_SAZIMUTH',
+                       'PIERCEPOINT_DAY_ZENITH_ANGLE',
+                       'PIERCEPOINT_NIGHT_ZENITH_ANGLE'])
+
+        if inst_id == 'low_res':
+            time_vars.extend(["YEAR_GAIM_DAY", "DOY_GAIM_DAY", "TIME_GAIM_DAY",
+                              "TIME_GAIM_NIGHT", "YEAR_GAIM_NIGHT",
+                              "DOY_GAIM_NIGHT"])
+            time_dims.extend(['time_gaim_day', 'time_gaim_night'])
+            rename_dims['nAlongGAIMDay'] = 'time_gaim_day'
+            rename_dims['nAlongGAIMNight'] = 'time_gaim_night'
+
+    return load_time, time_vars, coords, time_dims, rename_dims, swap_dims
+
+
+def adjust_sdr_times(sdata, name, tag, inst_id):
+    """Adjust the loaded SDR data based on the specific APL instrument.
+
+    Parameters
+    ----------
+    name : str
+        Instrument name used to identify the data set to be loaded
+    tag : str
+        Tag name used to identify particular data set to be loaded
+    inst_id : str
+        Instrument ID name used to identify different instrument carriers
+
+    Returns
+    -------
+    ftime : list-like
+        List of datetime objects corresponding to this SDR file
+
+    """
+    # Calculate the time for this data file. The `load_netcdf` routine
+    # converts the 'TIME' parameter (seconds of day) into datetime using
+    # the UNIX epoch as the date offset
+    ftime = build_dtimes(sdata, '_DAY', dt.datetime(1970, 1, 1))
+
+    if tag in ['sdr-imaging', 'sdr-disk', 'sdr2-disk']:
+        sdata = sdata.assign(time_auroral=build_dtimes(sdata, '_DAY_AURORAL'))
+    elif tag == 'sdr-spectrograph' and inst_id == 'low_res':
+        sdata = sdata.assign(time_gaim_day=build_dtimes(sdata, '_GAIM_DAY'),
+                             time_gaim_night=build_dtimes(sdata, '_GAIM_NIGHT'))
+
+    # Test that day and night times are consistent
+    if name == 'guvi':
+        max_diff = 1.0
+        for i, ntime in enumerate(build_dtimes(sdata, '_NIGHT')):
+            diff_sec = abs(ntime - ftime[i]).total_seconds()
+            if diff_sec > max_diff:
+                raise ValueError(''.join(['Day and night times differ by ',
+                                          '{:.3f} s >= {:.3f} s'.format(
+                                              diff_sec, max_diff)]))
+    return ftime
+
+
+def combine_sdr_time_dims(inners, sdata, name, tag, combine_times, time_dims,
+                          coords):
+    """Combine and sort the time dimensions for the SDR data as desired.
+
+    Parameters
+    ----------
+    inners : dict
+        Dictionary of xarray Datasets
+    sdata : xr.Dataset
+        Dataset of SDR data
+    name : str
+        Instrument name used to identify the data set to be loaded
+    tag : str
+        Tag name used to identify particular data set to be loaded
+    combine_times : bool
+        For SDR data, optionally combine the different datetime coordinates
+        into a single time coordinate
+    time_dims : list-like
+        List of time dimesnions
+    coords : list-like
+        List of coordinates
+
+    Returns
+    -------
+    data : xr.Dataset
+        Merged and sorted data with meta data
+
+    """
+    # Get a list of the data by dimension
+    if combine_times:
+        data_list = expand_xarray_dims([inners[dim] if dim == 'time' else
+                                        inners[dim].rename_dims({dim: 'time'})
+                                        for dim in time_dims], dims_equal=False)
+    else:
+        data_list = [inners[dim] for dim in time_dims]
+
+    # Combine all the data, indexing along time
+    data = xr.merge(data_list)
+
+    if name == 'ssusi':
+        # Data may not contain both day and night values
+        bad_coords = [coord for coord in coords
+                      if coord not in data.data_vars.keys()]
+
+        if len(bad_coords) == 4:
+            # Ensure the time of day is consisent
+            tod = bad_coords[0].split("_")[1]
+            if np.any([coord.find(tod) < 0 for coord in bad_coords]):
+                raise ValueError('Some {:} coordinates are missing'.format(tod))
+
+            coords = [coord for coord in coords if coord not in bad_coords]
+        elif len(bad_coords) == len(coords):
+            raise ValueError('All coordiantes are missing from data')
+        elif len(bad_coords) > 0:
+            raise ValueError(''.join(['Unexpected amount of coordinates ',
+                                      'missing from data: {:}'.format(
+                                          bad_coords)]))
+
+    # Set additional coordinates
+    data = data.set_coords(coords).assign_coords({'time': data['time']})
+    if tag in ['sdr-imaging', 'sdr-disk', 'sdr2-disk']:
+        # Get the additional coordinates to assign
+        add_coords = {'nchan': ["121.6nm", "130.4nm", "135.6nm", "LBHshort",
+                                "LBHlong"],
+                      "nchanAur": ["121.6nm", "130.4nm", "135.6nm",
+                                   "LBHshort", "LBHlong"]}
+        for dvar in sdata.data_vars.keys():
+            if dvar.find('nCross') == 0:
+                # Identify all cross-track variables
+                add_coords[dvar] = sdata[dvar].data
 
             # Assign the additional coordinates
             data = data.assign_coords(add_coords)
-        elif tag == 'sdr-spectrograph':
-            data = data.assign_coords({"nchan": ["121.6nm", "130.4nm",
-                                                 "135.6nm", "LBHshort",
-                                                 "LBHlong", "?"]})
+    elif tag == 'sdr-spectrograph':
+        data = data.assign_coords({"nchan": ["121.6nm", "130.4nm", "135.6nm",
+                                             "LBHshort", "LBHlong", "?"]})
 
-        # Ensure the data is ordered correctly
-        sort_times = [sort_time for sort_time in ['time', 'time_auroral',
-                                                  'time_night']
-                      if sort_time in data.dims]
-        data = data.sortby(sort_times)
+    # Ensure the data is ordered correctly
+    sort_times = [sort_time for sort_time in ['time', 'time_auroral',
+                                              'time_night']
+                  if sort_time in data.dims]
+    data = data.sortby(sort_times)
 
     return data
 
