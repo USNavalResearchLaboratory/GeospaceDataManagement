@@ -366,3 +366,44 @@ def retrieve_unique_filenames(fnames, timestamp_fmt='_%Y-%m-%d',
             unique_files.append(fname[0:-timestamp_len])
 
     return unique_files, file_dates
+
+
+def convert_epoch_name(data, old_epoch, new_epoch):
+    """Convert the epoch name in a Dataset.
+
+    Parameters
+    ----------
+    data : xr.Dataset
+        Dataset with an undesireable epoch name
+    old_epoch : str
+        Old epoch name
+    new_epoch : str
+        New epoch name
+
+    Raises
+    ------
+    ValueError
+        If the old epoch name cannot be found in `data`
+
+    """
+    # If the old and new epoch names are identical (including case), exit
+    if old_epoch == new_epoch:
+        return
+
+    # Get all variable names
+    all_vars = gdm.utils.xarray_all_vars(data)
+
+    # If the new epoch name is already present, we are ok
+    if new_epoch not in all_vars:
+        if old_epoch in data.dims:
+            data = data.rename({old_epoch: new_epoch})
+        elif old_epoch in all_vars:
+            data = data.rename({old_epoch: new_epoch})
+            wstr = ''.join(['Epoch label: "', old_epoch, '"',
+                            ' is not a dimension.'])
+            gdm.logger.warning(wstr)
+        else:
+            estr = ''.join(['Epoch label: "', old_epoch, '"',
+                            ' not found in loaded data, ', repr(all_vars)])
+            raise ValueError(estr)
+    return
