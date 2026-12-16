@@ -18,7 +18,6 @@ import gzip
 import numpy as np
 import os
 import pandas as pds
-import shutil
 import time
 import xarray as xr
 
@@ -26,6 +25,7 @@ import h5py
 from madrigalWeb import madrigalWeb
 
 import GeospaceDataManagement as gdm
+from GeospaceDataManagement.instruments.methods import general
 
 file_types = {'hdf5': 'hdf5', 'netCDF4': 'netCDF4', 'simple': 'simple.gz'}
 
@@ -1064,12 +1064,13 @@ def download(date_array, inst_code=None, kindat=None, data_path=None,
                                                         local_file)))
             else:
                 # Copy the file to the desired location
-                mad_file_name = os.path.join(mock_download_dir, mad_file.name)
-                if os.path.isfile(mad_file_name):
-                    shutil.copyfile(mad_file_name, local_file)
-                else:
-                    gdm.logger.warning(''.join(['Missing expected file: ',
-                                                mad_file_name]))
+                success = general.mock_download(
+                    mock_download_dir, mad_file.name, '', local_file)
+
+                if not success:
+                    gdm.logger.warning(''.join(['Missing expected file [',
+                                                mad_file.name, '] in: ',
+                                                mock_download_dir]))
         else:
             estr = ''.join((local_file, ' already exists. Skipping.'))
             gdm.logger.info(estr)
