@@ -65,11 +65,11 @@ class TestTIMEDMethods(object):
 
 @pytest.mark.skipif(no_nasa, reason="NASA test only")
 class TestACEMethods(TestTIMEDMethods):
-    """Unit tests for the NASA ACE Level 2 instrument methods."""
+    """Unit tests for the NASA ACE instrument methods."""
 
     def setup_method(self):
         """Set up the unit test environment for each method."""
-        self.names = ['epam_l2', 'mag_l2', 'sis_l2', 'swepam_l2']
+        self.names = ['epam', 'mag', 'sis', 'swepam']
         self.module = nasa_methods.ace
         self.platform_str = 'and the ACE'
         return
@@ -78,6 +78,12 @@ class TestACEMethods(TestTIMEDMethods):
         """Clean up the unit test environment after each method."""
 
         del self.names, self.module, self.platform_str
+        return
+
+    def test_ref(self):
+        """Test that no references are provided here."""
+
+        assert not hasattr(self.module, 'refs')
         return
 
 
