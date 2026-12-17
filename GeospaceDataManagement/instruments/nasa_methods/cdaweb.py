@@ -121,7 +121,7 @@ def try_inst_dict(inst_id, tag, supported_tags):
 def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
                 epoch_name='Epoch', time_inc_unit='us', drop_dims=None,
                 var_translation=None, drop_meta_labels=None,
-                drop_duplicates=False):
+                drop_duplicates=False, rename_time=None):
     """Load NASA CDAWeb CDF files into an xarray Dataset.
 
     Parameters
@@ -158,6 +158,9 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
     drop_dupicates : bool
         If True, drops values with duplicate times instead of altering the
         timestamp (default=False)
+    rename_time : str or NoneType
+        If 'time' is present in data, assign it this new variable name
+        or use `epoch_name` if None (default=None)
 
     Returns
     -------
@@ -228,11 +231,12 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
 
     # Convert output epoch name to 'time' for consistency
     if epoch_name != 'time':
-        data = general.convert_epoch_name(data, epoch_name, 'time')
+        data = general.convert_epoch_name(data, epoch_name, 'time',
+                                          rename_time)
         epoch_name = 'time'
 
     # Ensure all times are unique
-    data = general.distinguish_duplicate_times(data, epoch_name='time',
+    data = general.distinguish_duplicate_times(data, epoch_name=epoch_name,
                                                time_inc_unit=time_inc_unit,
                                                drop=drop_duplicates)
 
