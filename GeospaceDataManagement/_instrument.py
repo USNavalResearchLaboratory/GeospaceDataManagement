@@ -2852,17 +2852,16 @@ class Instrument(object):
 
             # Make sure datetime indices for all data is monotonic
             sort_method = 'sortby'
-            sort_args = [self.index.name]
 
             if not self._index(self._prev_data).is_monotonic_increasing:
                 self._prev_data = getattr(self._prev_data,
-                                          sort_method)(*sort_args)
+                                          sort_method)(self._index.name)
             if not self._index(self._curr_data).is_monotonic_increasing:
                 self._curr_data = getattr(self._curr_data,
-                                          sort_method)(*sort_args)
+                                          sort_method)(self._index.name)
             if not self._index(self._next_data).is_monotonic_increasing:
                 self._next_data = getattr(self._next_data,
-                                          sort_method)(*sort_args)
+                                          sort_method)(self._index.name)
 
             # Make tracking indexes consistent with new loads, as date loading
             # and file loading have to be treated differently due to change in
