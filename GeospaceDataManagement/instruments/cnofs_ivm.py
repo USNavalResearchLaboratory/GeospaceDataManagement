@@ -125,7 +125,7 @@ def clean(self):
 
     # Ensure the time in seconds of day doesn't go above 86400 and MLT is
     # between 0 and 24
-    good_time = (self.data['time'].values <= 86400.0) & (
+    good_time = (self.data['UTSOD'].values <= 86400.0) & (
         self.data['mlt'].values >= 0.0) & (self.data['mlt'].values <= 24.0)
 
     if not np.all(good_time):
@@ -249,7 +249,8 @@ list_files = functools.partial(general.list_files,
                                supported_tags=supported_tags)
 
 # Set the load routine
-load = functools.partial(cdaweb.load_xarray, drop_dims=['record0'])
+load = functools.partial(cdaweb.load_xarray, drop_dims=['record0'],
+                         rename_time='UTSOD')
 
 download_tags = {'': {'': 'CNOFS_CINDI_IVM_500MS'}}
 download = functools.partial(cdaweb.cdas_download, supported_tags=download_tags)
