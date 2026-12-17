@@ -2854,14 +2854,17 @@ class Instrument(object):
             sort_method = 'sortby'
 
             if not self._index(self._prev_data).is_monotonic_increasing:
+                sort_args = self._get_epoch_name_from_data(data=self._prev_data)
                 self._prev_data = getattr(self._prev_data,
-                                          sort_method)(self._index.name)
+                                          sort_method)(*sort_args)
             if not self._index(self._curr_data).is_monotonic_increasing:
+                sort_args = self._get_epoch_name_from_data(data=self._curr_data)
                 self._curr_data = getattr(self._curr_data,
-                                          sort_method)(self._index.name)
+                                          sort_method)(*sort_args)
             if not self._index(self._next_data).is_monotonic_increasing:
+                sort_args = self._get_epoch_name_from_data(data=self._next_data)
                 self._next_data = getattr(self._next_data,
-                                          sort_method)(self._index.name)
+                                          sort_method)(*sort_args)
 
             # Make tracking indexes consistent with new loads, as date loading
             # and file loading have to be treated differently due to change in
