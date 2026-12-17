@@ -256,75 +256,14 @@ class Instrument(object):
         if self.inst_module is None:
             self._assign_inst_module(platform, name)
         else:
-            # Check if user supplied platform or name
-            if isinstance(platform, str) or isinstance(name, str):
-                warnings.warn(" ".join(("inst_module supplied along with",
-                                        "platform/name. Defaulting to",
-                                        "inst_module specification.",
-                                        "platform =", self.inst_module.platform,
-                                        ", name =", self.inst_module.name)),
-                              stacklevel=2)
-
-            # User has provided a module, assign platform and name here
-            for iattr in ['platform', 'name']:
-                if hasattr(self.inst_module, iattr):
-                    setattr(self, iattr,
-                            getattr(self.inst_module, iattr).lower())
-                else:
-                    raise AttributeError(
-                        ''.join(['Supplied module {:}'.format(self.inst_module),
-                                 ' is missing required attribute: ', iattr]))
+            self._assign_platform_name(platform, name)
 
         # Look to supplied module for instrument functions and non-default
         # attribute values
         self._assign_attrs()
 
         # Store kwargs, passed to standard routines first
-        self.kwargs = {}
-        self.kwargs_supported = {}
-        self.kwargs_reserved = _reserved_keywords.copy()
-        saved_keys = []
-
-        # Expected function keywords
-        exp_keys = ['list_files', 'load', 'preprocess', 'download',
-                    'list_remote_files', 'clean', 'init', 'concat_data']
-        for fkey in exp_keys:
-            func_name = _kwargs_keys_to_func_name(fkey)
-            func = getattr(self, func_name)
-
-            # Get dict of supported keywords and values
-            default_kwargs = _get_supported_keywords(func)
-
-            # Confirm there are no reserved keywords present
-            for kwarg in kwargs.keys():
-                if kwarg in self.kwargs_reserved:
-                    estr = ''.join(('Reserved keyword "', kwarg, '" is not ',
-                                    'allowed at instantiation.'))
-                    raise ValueError(estr)
-
-            # Check if kwargs are in list
-            good_kwargs = [ckey for ckey in kwargs.keys()
-                           if ckey in default_kwargs]
-
-            # Store appropriate user supplied keywords for this function
-            self.kwargs[fkey] = {gkey: kwargs[gkey] for gkey in good_kwargs}
-
-            # Store all supported keywords for user edification
-            self.kwargs_supported[fkey] = default_kwargs
-
-            # Store keys to support check that all user supplied
-            # keys are used.
-            saved_keys.extend(default_kwargs.keys())
-
-        # Test for user supplied keys that are not used
-        missing_keys = []
-        for custom_key in kwargs:
-            if custom_key not in saved_keys and (custom_key not in exp_keys):
-                missing_keys.append(custom_key)
-
-        if len(missing_keys) > 0:
-            raise ValueError('unknown keyword{:s} supplied: {:}'.format(
-                '' if len(missing_keys) == 1 else 's', missing_keys))
+        self._assign_kwargs(kwargs)
 
         # More reasonable defaults for optional parameters
         self.clean_level = (clean_level.lower() if clean_level is not None
@@ -352,8 +291,7 @@ class Instrument(object):
         # Assign the file format string, if provided by user. This enables
         # users to temporarily put in a new string template for files that may
         # not match the standard names obtained from the download routine.
-        if file_format is not None:
-            self.file_format = file_format
+        self._assign_file_format(file_format)
 
         # Assign an absolute path for files that may not be part of the
         # standard gdm directory structure
@@ -365,51 +303,13 @@ class Instrument(object):
                     data_dir))
             self.data_dir = None
 
-        # Check to make sure value is reasonable
-        if self.file_format is not None:
-            # Check if it is an iterable string
-            if isinstance(self.file_format, str):
-                if any([self.file_format.find("{") < 0,
-                        self.file_format.find("}") < 0]):
-                    raise ValueError(''.join(['Supplied format string must be ',
-                                              'iterable string with key ',
-                                              'formatting [{',
-                                              self.file_format, '}]']))
-            else:
-                raise ValueError(''.join(['Supplied format string must be ',
-                                          'iterable string',
-                                          '[{:}]'.format(self.file_format)]))
-
         # Assign data to null data
         self._null_data = xr.Dataset(None)
         self._data_library = xr.Dataset
         self.data = self._null_data.copy()
 
-        # Nano-kernel processing variables. Feature processes data on each load.
-        self.custom_functions = []
-        self.custom_args = []
-        self.custom_kwargs = []
-
-        # Process provided user input for custom methods, if provided.
-        if custom is not None:
-            # Required keys.
-            req_key = 'function'
-
-            for cust in custom:
-                # Check if required keys present in input.
-                if req_key not in cust:
-                    estr = ''.join(('Input dict to custom is missing the ',
-                                    'required key: ', req_key))
-                    raise ValueError(estr)
-
-                # Set the custom kwargs
-                cust_kwargs = dict()
-                for ckey in cust.keys():
-                    if ckey != req_key:
-                        cust_kwargs[ckey] = cust[ckey]
-
-                # Inputs have been checked, add to Instrument object.
-                self.custom_attach(cust['function'], **cust_kwargs)
+        # Assign the custom functions that are applied on each load call.
+        self._assign_custom(custom)
 
         # Create arrays to store data around loaded day. This enables padding
         # across day breaks with minimal loads
@@ -420,14 +320,7 @@ class Instrument(object):
         self._curr_data = self._null_data.copy()
 
         # Initialize the padding
-        if isinstance(pad, (dt.timedelta, pds.DateOffset)) or pad is None:
-            self.pad = pad
-        elif isinstance(pad, dict):
-            self.pad = pds.DateOffset(**pad)
-        else:
-            raise ValueError(' '.join(['pad must be a dict, NoneType,',
-                                       'datetime.timedelta, or',
-                                       'pandas.DateOffset instance.']))
+        self._assign_pad(pad)
 
         # Instantiate the Files class
         temporary_file_list = not temporary_file_list
@@ -1413,6 +1306,214 @@ class Instrument(object):
         else:
             raise ValueError(' '.join(('Inputs platform and name must both',
                                        'be strings, or both None.')))
+        return
+
+    def _assign_pad(self, pad):
+        """Assign the pad attribute using the supplied input.
+
+        Parameters
+        ----------
+        pad :  pds.DateOffset, dict, or NoneType
+            Length of time to pad the begining and end of loaded data for
+            time-series processing. Extra data is removed after applying all
+            custom functions. Dictionary, if supplied, is simply passed to
+            pds.DateOffset.
+
+        Raises
+        ------
+        TypeError
+            If the input is of an unsupported type
+
+        """
+        if isinstance(pad, (dt.timedelta, pds.DateOffset)) or pad is None:
+            self.pad = pad
+        elif isinstance(pad, dict):
+            self.pad = pds.DateOffset(**pad)
+        else:
+            raise TypeError(' '.join(['pad must be a dict, NoneType,',
+                                      'datetime.timedelta, or',
+                                      'pandas.DateOffset instance.']))
+        return
+
+    def _assign_platform_name(self, platform, name):
+        """Assign the platform and name using the instrument module.
+
+        Parameters
+        ----------
+        platform : str
+            String denoting instrument platform
+        name : str
+            String denoting instrument name
+
+        Raises
+        ------
+        AttributeError
+            If the Instrument module is missing `platform` or `name`
+
+        """
+        # User has provided a module, assign platform and name here
+        for iattr in ['platform', 'name']:
+            if hasattr(self.inst_module, iattr):
+                setattr(self, iattr,
+                        getattr(self.inst_module, iattr).lower())
+            else:
+                raise AttributeError(
+                    ''.join(['Supplied module {:}'.format(self.inst_module),
+                             ' is missing required attribute: ', iattr]))
+
+        # Check for consistency if user supplied a platform or name
+        if isinstance(platform, str) and platform.lower() != self.platform:
+            warnings.warn("".join(("inst_module supplied along with platform. ",
+                                   "Defaulting to inst_module specification: ",
+                                   "platform = ", self.inst_module.platform,
+                                   ", not platform = ", platform)),
+                          stacklevel=2)
+
+        if isinstance(name, str) and name.lower() != self.name:
+            warnings.warn("".join(("inst_module supplied along with name. ",
+                                   "Defaulting to inst_module specification: ",
+                                   "name = ", self.inst_module.name,
+                                   ", not name =", name)), stacklevel=2)
+
+        return
+
+    def _assign_kwargs(self, kwargs):
+        """Assign the standard and custom kwargs to the Instrument.
+
+        Parameters
+        ----------
+        kwargs : dict
+            Keyword arguments passed to the Instrument upon instantiation
+
+        Raises
+        ------
+        ValueError
+            If a reserved or unknown kwarg is supplied
+
+        """
+        # Store kwargs, passed to standard routines first
+        self.kwargs = {}
+        self.kwargs_supported = {}
+        self.kwargs_reserved = _reserved_keywords.copy()
+        saved_keys = []
+
+        # Expected function keywords
+        exp_keys = ['list_files', 'load', 'preprocess', 'download',
+                    'list_remote_files', 'clean', 'init', 'concat_data']
+        for fkey in exp_keys:
+            func_name = _kwargs_keys_to_func_name(fkey)
+            func = getattr(self, func_name)
+
+            # Get dict of supported keywords and values
+            default_kwargs = _get_supported_keywords(func)
+
+            # Confirm there are no reserved keywords present
+            for kwarg in kwargs.keys():
+                if kwarg in self.kwargs_reserved:
+                    estr = ''.join(('Reserved keyword "', kwarg, '" is not ',
+                                    'allowed at instantiation.'))
+                    raise ValueError(estr)
+
+            # Check if kwargs are in list
+            good_kwargs = [ckey for ckey in kwargs.keys()
+                           if ckey in default_kwargs]
+
+            # Store appropriate user supplied keywords for this function
+            self.kwargs[fkey] = {gkey: kwargs[gkey] for gkey in good_kwargs}
+
+            # Store all supported keywords for user edification
+            self.kwargs_supported[fkey] = default_kwargs
+
+            # Store keys to support check that all user supplied
+            # keys are used.
+            saved_keys.extend(default_kwargs.keys())
+
+        # Test for user supplied keys that are not used
+        missing_keys = []
+        for custom_key in kwargs:
+            if custom_key not in saved_keys and (custom_key not in exp_keys):
+                missing_keys.append(custom_key)
+
+        if len(missing_keys) > 0:
+            raise ValueError('unknown keyword{:s} supplied: {:}'.format(
+                '' if len(missing_keys) == 1 else 's', missing_keys))
+
+        return
+
+    def _assign_file_format(self, file_format):
+        """Assign the file format.
+
+        Parameters
+        ----------
+        file_format : str or NoneType
+            File naming structure in string format.  Variables such as `year`,
+            `month`, `day`, etc. will be filled in as needed using python
+            string formatting.  The default file format structure is supplied
+            in the instrument `list_files` routine. See
+            `gdm.utils.files.parse_delimited_filenames` and
+            `gdm.utils.files.parse_fixed_width_filenames` for more information.
+
+        Raises
+        ------
+        ValueError
+            If the supplied string is the wrong format.
+
+        """
+        # Assign the file format string, if provided by user. This enables
+        # users to temporarily put in a new string template for files that may
+        # not match the standard names obtained from the download routine.
+        if file_format is not None:
+            self.file_format = file_format
+
+            # Check to make sure value is reasonable and is an iterable string
+            if isinstance(self.file_format, str):
+                if any([self.file_format.find("{") < 0,
+                        self.file_format.find("}") < 0]):
+                    raise ValueError(''.join(['Supplied format string must be ',
+                                              'iterable string with key ',
+                                              'formatting [{',
+                                              self.file_format, '}]']))
+            else:
+                raise ValueError(''.join(['Supplied format string must be ',
+                                          'iterable string',
+                                          '[{:}]'.format(self.file_format)]))
+        return
+
+    def _assign_custom(self, custom):
+        """Assign the custom functions, args, and kwargs.
+
+        Parameters
+        ----------
+        custom : list or NoneType
+            Input list containing dicts of inputs for `custom_attach` method
+            inputs that may be applied or None
+
+        """
+        # Initialize the list of custom functions, args, and kwargs
+        self.custom_functions = []
+        self.custom_args = []
+        self.custom_kwargs = []
+
+        # Process provided user input for custom methods, if provided.
+        if custom is not None:
+            # Required keys.
+            req_key = 'function'
+
+            for cust in custom:
+                # Check if required keys present in input.
+                if req_key not in cust:
+                    estr = ''.join(('Input dict to custom is missing the ',
+                                    'required key: ', req_key))
+                    raise ValueError(estr)
+
+                # Set the custom kwargs
+                cust_kwargs = dict()
+                for ckey in cust.keys():
+                    if ckey != req_key:
+                        cust_kwargs[ckey] = cust[ckey]
+
+                # Inputs have been checked, add to Instrument object.
+                self.custom_attach(cust['function'], **cust_kwargs)
         return
 
     def _load_data(self, date=None, fid=None, inc=None, load_kwargs=None):
