@@ -221,7 +221,7 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
 
     # Convert output epoch name to 'time' for consistency
     if epoch_name != 'time':
-        general.convert_epoch_name(data, epoch_name, 'time')
+        data = general.convert_epoch_name(data, epoch_name, 'time')
         epoch_name = 'time'
 
     return data

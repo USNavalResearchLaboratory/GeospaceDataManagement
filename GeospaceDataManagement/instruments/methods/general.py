@@ -384,6 +384,11 @@ def convert_epoch_name(data, old_epoch, new_epoch):
     new_epoch : str
         New epoch name
 
+    Returns
+    ----------
+    data : xr.Dataset
+        Dataset with an updated epoch name
+
     Raises
     ------
     ValueError
@@ -392,7 +397,7 @@ def convert_epoch_name(data, old_epoch, new_epoch):
     """
     # If the old and new epoch names are identical (including case), exit
     if old_epoch == new_epoch:
-        return
+        return data
 
     # Get all variable names
     all_vars = gdm.utils.xarray_all_vars(data)
@@ -410,7 +415,8 @@ def convert_epoch_name(data, old_epoch, new_epoch):
             estr = ''.join(['Epoch label: "', old_epoch, '"',
                             ' not found in loaded data, ', repr(all_vars)])
             raise ValueError(estr)
-    return
+
+    return data
 
 
 def mock_download(mock_download_dir, remote_filename, data_path, local_filename,
