@@ -67,7 +67,7 @@ import xarray as xr
 import GeospaceDataManagement as gdm
 from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments.sw_methods import ace as sw_ace
-from GeospaceDataManagement.instruments.sw_methods import sw_general
+from GeospaceDataManagement.instruments.sw_methods import general as sw_general
 
 try:
     from GeospaceDataManagement.instruments.nasa_methods import ace as nasa_ace
