@@ -506,6 +506,9 @@ class InstLibTests(object):
             # Make sure fake data is cleared
             assert target not in self.test_inst.data
 
+            # Ensure the index has been set
+            assert self.test_inst.index.name is not None
+
             # If cleaning not used, something should be in the file
             # Not used for clean levels since cleaning may remove all data
             if clean_level == "none":
