@@ -306,6 +306,9 @@ def combine_cdf_xarray(data_list, epoch_name):
                 if np.all(data[var].values == data_list[0][var].values):
                     # Remove the epoch depdendence
                     data[var] = data_list[0][var]
+
+        # Ensure the data is increasing
+        data = data.sortby([epoch_name])
     elif len(data_list) == 1:
         data = data_list[0]
     else:
