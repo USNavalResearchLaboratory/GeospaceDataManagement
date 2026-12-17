@@ -254,25 +254,7 @@ class Instrument(object):
         self.inst_module = inst_module
 
         if self.inst_module is None:
-            # Use strings to look up module name
-            if isinstance(platform, str) and isinstance(name, str):
-                self.platform = platform.lower()
-                self.name = name.lower()
-
-                if len(self.platform) > 0:
-                    # Look to module for instrument functions and defaults
-                    self._assign_attrs(by_name=True)
-                else:
-                    # Assign defaults since string is empty
-                    self._assign_attrs()
-            elif (platform is None) and (name is None):
-                # Creating "empty" Instrument object with this path
-                self.name = ''
-                self.platform = ''
-                self._assign_attrs()
-            else:
-                raise ValueError(' '.join(('Inputs platform and name must both',
-                                           'be strings, or both None.')))
+            self._assign_inst_module(platform, name)
         else:
             # Check if user supplied platform or name
             if isinstance(platform, str) or isinstance(name, str):
@@ -293,9 +275,9 @@ class Instrument(object):
                         ''.join(['Supplied module {:}'.format(self.inst_module),
                                  ' is missing required attribute: ', iattr]))
 
-            # Look to supplied module for instrument functions and non-default
-            # attribute values
-            self._assign_attrs()
+        # Look to supplied module for instrument functions and non-default
+        # attribute values
+        self._assign_attrs()
 
         # Store kwargs, passed to standard routines first
         self.kwargs = {}
@@ -1203,14 +1185,8 @@ class Instrument(object):
         """Empty default method for updatable Instrument methods."""
         pass
 
-    def _assign_attrs(self, by_name=False):
+    def _assign_attrs(self):
         """Assign all external instrument attributes to the Instrument object.
-
-        Parameters
-        ----------
-        by_name : boolean
-            If True, uses `self.platform` and `self.name` to load the
-            Instrument, if False uses inst_module. (default=False)
 
         Raises
         ------
@@ -1263,43 +1239,9 @@ class Instrument(object):
         for iattr in test_attrs.keys():
             setattr(self, iattr, test_attrs[iattr])
 
-        # Get the instrument module information, returning with defaults
-        # if none is supplied
-        if by_name:
-            # gdm platform is reserved for modules within `gdm.instruments`
-            if self.platform == 'gdm':
-                # Look within gdm
-                self.inst_module = importlib.import_module(
-                    ''.join(('.', self.platform, '_', self.name)),
-                    package='GeospaceDataManagement.instruments')
-            else:
-                # Not a native gdm.Instrument. First, get the supporting
-                # instrument module from the gdm registry.
-                user_modules = gdm.params['user_modules']
-                if self.platform not in user_modules.keys():
-                    raise KeyError('unknown platform supplied: {:}'.format(
-                        self.platform))
-
-                if self.name not in user_modules[self.platform].keys():
-                    raise KeyError(''.join(['unknown name supplied: ',
-                                            self.name, ' not assigned to the ',
-                                            self.platform, ' platform']))
-
-                mod = user_modules[self.platform][self.name]
-
-                # Import the registered module. Though modules are checked to
-                # ensure they may be imported when registered, something may
-                # have changed on the system since it was originally checked.
-                try:
-                    self.inst_module = importlib.import_module(mod)
-                except ImportError as ierr:
-                    estr = ' '.join(('unable to locate or import module for',
-                                     'platform {:}, name {:}'))
-                    estr = estr.format(self.platform, self.name)
-                    gdm.logger.error(estr)
-                    raise ImportError(ierr)
-        elif self.inst_module is None:
-            # No module or name info, default pass functions assigned
+        # With no module, the default pass functions are desired and have been
+        # assigned already
+        if self.inst_module is None:
             return
 
         # Check if `tag` and `inst_id` are appropriate for the module
@@ -1400,6 +1342,77 @@ class Instrument(object):
             gdm.logger.debug(' '.join(['These Instrument test attributes',
                                        'kept their default  values:',
                                        '{:}'.format(missing)]))
+        return
+
+    def _assign_inst_module(self, platform, name):
+        """Assign and import the Instrument sub-module.
+
+        Parameters
+        ----------
+        platform : str
+            String denoting instrument platform
+        name : str
+            String denoting instrument name
+
+        Raises
+        ------
+        ImportError
+            If instrument sub-module cannot be imported
+        KeyError, ValueError
+            If an unknown `platform` and `name` combination are supplied
+
+        """
+        # Use strings to look up module name
+        if (platform is None) and (name is None):
+            # Creating "empty" Instrument object with this path
+            self.name = ''
+            self.platform = ''
+            self.inst_module = None
+        elif hasattr(platform, 'lower') and hasattr(name, 'lower'):
+            self.platform = platform.lower()
+            self.name = name.lower()
+
+            if len(self.platform) > 0:
+                # Load the module
+                try:
+                    # Look within GeospaceDataManagement
+                    self.inst_module = importlib.import_module(
+                        ''.join(('.', self.platform, '_', self.name)),
+                        package='GeospaceDataManagement.instruments')
+                except ImportError:
+                    # Not a native gdm.Instrument. First, get the supporting
+                    # instrument module from the gdm registry.
+                    user_modules = gdm.params['user_modules']
+                    if self.platform not in user_modules.keys():
+                        raise KeyError('unknown platform supplied: {:}'.format(
+                            self.platform))
+
+                    if self.name not in user_modules[self.platform].keys():
+                        raise KeyError(''.join([
+                            'unknown name supplied: ', self.name,
+                            ' not assigned to the ', self.platform,
+                            ' platform']))
+
+                    mod = user_modules[self.platform][self.name]
+
+                    # Import the registered module. Though modules are checked
+                    # to ensure they may be imported when registered, something
+                    # may have changed on the system since it was originally
+                    # checked.
+                    try:
+                        self.inst_module = importlib.import_module(mod)
+                    except ImportError as ierr:
+                        estr = ''.join(('unable to locate or import module for',
+                                        ' platform ', self.platform, ', name ',
+                                        self.name))
+                        gdm.logger.error(estr)
+                        raise ImportError(ierr)
+            else:
+                # Assign defaults since string is empty
+                self.inst_module = None
+        else:
+            raise ValueError(' '.join(('Inputs platform and name must both',
+                                       'be strings, or both None.')))
         return
 
     def _load_data(self, date=None, fid=None, inc=None, load_kwargs=None):
