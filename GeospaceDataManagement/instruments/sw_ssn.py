@@ -196,10 +196,6 @@ def list_files(tag='', inst_id='', data_path='', format_str=None):
     out_files : gdm._files.Files
         A class containing the verified available files
 
-    Notes
-    -----
-    Called by GeospaceDataManagement. Not intended for direct use by user.
-
     """
     if tag == 'prelim':
         # Files are by year (and quarter)
