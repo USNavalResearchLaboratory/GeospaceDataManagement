@@ -382,7 +382,7 @@ def retrieve_unique_filenames(fnames, timestamp_fmt='_%Y-%m-%d',
     return unique_files, file_dates
 
 
-def convert_epoch_name(data, old_epoch, new_epoch):
+def convert_epoch_name(data, old_epoch, new_epoch, rename_epoch=None):
     """Convert the epoch name in a Dataset.
 
     Parameters
@@ -393,6 +393,9 @@ def convert_epoch_name(data, old_epoch, new_epoch):
         Old epoch name
     new_epoch : str
         New epoch name
+    rename_epoch : str or NoneType
+        If `new_epoch` is present in data, assign it this new variable name
+        or use `old_epoch` if None (default=None)
 
     Returns
     -------
@@ -412,19 +415,34 @@ def convert_epoch_name(data, old_epoch, new_epoch):
     # Get all variable names
     all_vars = gdm.utils.xarray_all_vars(data)
 
-    # If the new epoch name is already present, we are ok
-    if new_epoch not in all_vars:
-        if old_epoch in data.dims:
-            data = data.rename({old_epoch: new_epoch})
-        elif old_epoch in all_vars:
-            data = data.rename({old_epoch: new_epoch})
-            wstr = ''.join(['Epoch label: "', old_epoch, '"',
-                            ' is not a dimension.'])
-            gdm.logger.warning(wstr)
-        else:
-            estr = ''.join(['Epoch label: "', old_epoch, '"',
-                            ' not found in loaded data, ', repr(all_vars)])
-            raise ValueError(estr)
+    # If the new epoch name is already present, we need to rename it
+    if new_epoch in all_vars:
+        new_epoch_old_data = data[new_epoch]
+        del data[new_epoch]
+    else:
+        new_epoch_old_data = None
+
+    # Rename the old epoch
+    if old_epoch in data.dims:
+        data = data.rename({old_epoch: new_epoch})
+        if new_epoch_old_data is not None:
+            new_epoch_old_data = new_epoch_old_data.rename(
+                {old_epoch: new_epoch})
+    elif old_epoch in all_vars:
+        data = data.rename({old_epoch: new_epoch})
+        wstr = ''.join(['Epoch label: "', old_epoch, '"',
+                        ' is not a dimension.'])
+        gdm.logger.warning(wstr)
+    else:
+        estr = ''.join(['Epoch label: "', old_epoch, '"',
+                        ' not found in loaded data, ', repr(all_vars)])
+        raise ValueError(estr)
+
+    # Rename the data formerly assigned the new epoch name
+    if new_epoch_old_data is not None:
+        if rename_epoch is None:
+            rename_epoch = old_epoch
+        data[rename_epoch] = new_epoch_old_data
 
     return data
 
