@@ -290,7 +290,8 @@ def clean_warn(self):
     return
 
 
-def distinguish_duplicate_times(data, epoch_name='time', time_inc_unit="us"):
+def distinguish_duplicate_times(data, epoch_name='time', time_inc_unit="us",
+                                drop=False):
     """Adjust a time series to be unique by adding an increment to duplicates.
 
     Parameters
@@ -302,35 +303,44 @@ def distinguish_duplicate_times(data, epoch_name='time', time_inc_unit="us"):
     time_inc_unit : str
         Units for time increment, following numpy time unit standards
         (default='us')
+    drop : bool
+        If True, drops duplicate values instead of altering time (default=False)
 
-    Notes
-    -----
-    Assumes time index is already sorted.
+    Returns
+    -------
+    data : xr.Dataset
+        Dataset with an updated epoch name
 
     """
     # Identify indices where times are the same
-    same_ind = np.where(data[epoch_name][:-1].values
-                        == data[epoch_name][1:].values)
+    dup_mask = pds.DatetimeIndex(data[epoch_name]).duplicated(keep='first')
+    num_dups = sum(dup_mask)
 
     # If there are non-unique times, adjust them
-    if len(same_ind[0]) > 0:
-        # Warn the user about alterations
-        gdm.logger.warning(''.join(['Identical timestamps found in ',
-                                    '{:d} places, '.format(len(same_ind[0])),
-                                    'adding 1 ', time_inc_unit, ' to the ',
-                                    'second timestamp.']))
+    if num_dups > 0:
+        if drop:
+            # Warn the user about alterations
+            gdm.logger.warning(''.join(['Identical timestamps found in ',
+                                        '{:d} places, '.format(num_dups),
+                                        'dropping second occurance.']))
+            data = data.drop_duplicates(dim=epoch_name, keep='first')
+        else:
+            # Warn the user about alterations
+            gdm.logger.warning(''.join(['Identical timestamps found in ',
+                                        '{:d} places, '.format(num_dups),
+                                        'adding 1 ', time_inc_unit, ' to the ',
+                                        'second timestamp.']))
 
-        # Create a copy of the times that can be altered
-        new_times = np.array(data[epoch_name].values)
+            # Create a copy of the times that can be altered
+            new_times = np.array(data[epoch_name].values)
 
-        # Alter the second unique time
-        for sind in same_ind[0]:
-            new_times[sind + 1] += np.timedelta64(1, time_inc_unit)
+            # Alter the duplicate times
+            new_times[dup_mask] += np.timedelta64(1, time_inc_unit)
 
-        # Assign new unique time data and save any meta data
-        data[epoch_name] = ((epoch_name), new_times, data[epoch_name].attrs)
+            # Assign new unique time data and save any meta data
+            data[epoch_name] = ((epoch_name), new_times, data[epoch_name].attrs)
 
-    return
+    return data
 
 
 def retrieve_unique_filenames(fnames, timestamp_fmt='_%Y-%m-%d',
@@ -385,7 +395,7 @@ def convert_epoch_name(data, old_epoch, new_epoch):
         New epoch name
 
     Returns
-    ----------
+    -------
     data : xr.Dataset
         Dataset with an updated epoch name
 
