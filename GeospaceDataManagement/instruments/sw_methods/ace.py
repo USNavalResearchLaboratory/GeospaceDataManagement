@@ -25,68 +25,37 @@ clean_warn = {'dusty': [('logger', 'WARN',
                          "unused clean level 'dusty', reverting to 'clean'",
                          'clean')]}
 
-
-def acknowledgements():
-    """Define the acknowledgements for the specified ACE instrument.
-
-    Returns
-    -------
-    ackn : str
-        Acknowledgements for the ACE instrument
-
-    """
-
-    ackn = ''.join(['NOAA provided funds for the modification of ',
+ackn_str = ''.join(['NOAA provided funds for the modification of ',
                     ' the ACE transmitter to enable the broadcast of',
                     ' the real-time data and also funds to the ',
                     'instrument teams to provide the algorithms for ',
                     'processing the real-time data.'])
 
-    return ackn
-
-
-def references(name):
-    """Define the references for the specified ACE instrument.
-
-    Parameters
-    ----------
-    name : str
-        Instrument name of the ACE instrument
-
-    Returns
-    -------
-    ref : str
-        Reference for the ACE instrument paper
-
-    """
-
-    refs = {'mag': "".join(["'The ACE Magnetic Field Experiment', ",
-                            "C. W. Smith, M. H. Acuna, L. F. Burlaga, ",
-                            "J. L'Heureux, N. F. Ness and J. Scheifele, ",
-                            "Space Sci. Rev., 86, 613-632 (1998)."]),
-            'epam': ''.join(['Gold, R. E., S. M. Krimigis, S. E. Hawkins, ',
-                             'D. K. Haggerty, D. A. Lohr, E. Fiore, ',
-                             'T. P. Armstrong, G. Holland, L. J. Lanzerotti,',
-                             ' Electron, Proton and Alpha Monitor on the ',
-                             'Advanced Composition Explorer Spacecraft, ',
-                             'Space Sci. Rev., 86, 541, 1998.']),
-            'swepam': ''.join(['McComas, D., Bame, S., Barker, P. et al. ',
-                               'Solar Wind Electron Proton Alpha Monitor ',
-                               '(SWEPAM) for the Advanced Composition ',
-                               'Explorer. Space Sci. Rev., 86, 563–612',
-                               ' (1998). ',
-                               'https://doi.org/10.1023/A:1005040232597']),
-            'sis': ''.join(['Stone, E., Cohen, C., Cook, W. et al. The ',
-                            'Solar Isotope Spectrometer for the Advanced ',
-                            'Composition Explorer. Space Sci. Rev., 86, ',
-                            '357–408 (1998). ',
-                            'https://doi.org/10.1023/A:1005027929871'])}
-
-    if name not in refs.keys():
-        raise KeyError('unknown ACE instrument, accepts {:}'.format(
-            refs.keys()))
-
-    return refs[name]
+refs = {'mag': "".join(["'The ACE Magnetic Field Experiment', ",
+                        "C. W. Smith, M. H. Acuna, L. F. Burlaga, ",
+                        "J. L'Heureux, N. F. Ness and J. Scheifele, ",
+                        "Space Sci. Rev., 86, 613-632 (1998). ",
+                        "https://doi.org/10.1023/A:1005092216668"]),
+        'epam': ''.join(['Gold, R. E., S. M. Krimigis, S. E. Hawkins, ',
+                         'D. K. Haggerty, D. A. Lohr, E. Fiore, ',
+                         'T. P. Armstrong, G. Holland, L. J. Lanzerotti,',
+                         ' Electron, Proton and Alpha Monitor on the ',
+                         'Advanced Composition Explorer Spacecraft, ',
+                         'Space Sci. Rev., 86, 541, 1998. ',
+                         'https://doi.org/10.1023/A:1005088115759']),
+        'swepam': ''.join(['McComas, D., Bame, S., Barker, P. et al. ',
+                           'Solar Wind Electron Proton Alpha Monitor ',
+                           '(SWEPAM) for the Advanced Composition ',
+                           'Explorer. Space Sci. Rev., 86, 563–612',
+                           ' (1998). https://doi.org/10.1023/A:1005040232597']),
+        'sis': ''.join(['Stone, E., Cohen, C., Cook, W. et al. The Solar ',
+                        'Isotope Spectrometer for the Advanced Composition ',
+                        'Explorer. Space Sci. Rev., 86, 357–408 (1998). ',
+                        'https://doi.org/10.1023/A:1005027929871']),
+        'mission': ''.join(('Stone, E., Frandsen, A., Mewaldt, R. et al. ',
+                            'The Advanced Composition Explorer. Space Science',
+                            ' Reviews 86, 1–22 (1998).',
+                            'https://doi.org/10.1023/A:1005082526237'))}
 
 
 def clean(inst):
