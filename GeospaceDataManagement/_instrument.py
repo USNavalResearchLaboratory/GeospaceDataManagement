@@ -2852,7 +2852,7 @@ class Instrument(object):
 
             # Make sure datetime indices for all data is monotonic
             sort_method = 'sortby'
-            sort_args = ['time']
+            sort_args = [self.index.name]
 
             if not self._index(self._prev_data).is_monotonic_increasing:
                 self._prev_data = getattr(self._prev_data,
