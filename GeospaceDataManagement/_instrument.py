@@ -374,12 +374,8 @@ class Instrument(object):
         if not isinstance(other, self.__class__):
             return False
 
-        # Both the same data type, do both have data?
-        if self.empty and other.empty:
-            # This check needed to establish next check
-            pass
-        elif self.empty or other.empty:
-            # Only one has data, exit early.
+        # Both should be full or empty
+        if self.empty != other.empty:
             return False
 
         # If data is the same, check other attributes. Partial functions
@@ -392,14 +388,16 @@ class Instrument(object):
         # If the type is the same then check everything that is attached to
         # the Instrument object. Includes attributes, methods, variables, etc.
         checks = []
-        key_check = []
+        key_check = list(other.__dict__.keys())
         for key in self.__dict__.keys():
-            if key not in ['data', '_null_data', '_next_data',
-                           '_curr_data', '_prev_data']:
-                key_check.append(key)
-                if key in other.__dict__.keys():
-                    if key in partial_funcs:
-                        # Partial function comparison doesn't work directly.
+            if key in key_check:
+                key_check.pop(key_check.index(key))
+                if key not in ['data', '_null_data', '_next_data',
+                               '_curr_data', '_prev_data']:
+                    if key in partial_funcs or isinstance(
+                            self.__dict__[key], dict):
+                        # Partial function and dict comparison doesn't work
+                        # directly. Use a string comparison instead.
                         try:
                             checks.append(str(self.__dict__[key])
                                           == str(other.__dict__[key]))
@@ -408,33 +406,21 @@ class Instrument(object):
                             return False
 
                     else:
-                        # General check for everything else
-                        if isinstance(self.__dict__[key], dict):
-                            try:
-                                checks.append(str(self.__dict__[key])
-                                              == str(other.__dict__[key]))
-                            except AttributeError:
-                                return False
-                        else:
-                            checks.append(np.all(self.__dict__[key]
-                                                 == other.__dict__[key]))
-
+                        checks.append(np.all(self.__dict__[key]
+                                             == other.__dict__[key]))
                 else:
-                    # Both objects don't have the same attached objects
-                    return False
+                    # Data comparison area. Established earlier both have data.
+                    checks.append(xr.Dataset.equals(self.data, other.data))
             else:
-                # Data comparison area. Established earlier both have data.
-                checks.append(xr.Dataset.equals(self.data, other.data))
-
-        # Confirm that other Instrument object doesn't have extra terms
-        for key in other.__dict__.keys():
-            if key not in self.__dict__.keys():
+                # Both objects don't have the same attached objects
                 return False
 
-        # Confirm all checks are True
-        test_data = np.all(checks)
+        # Confirm that other Instrument object doesn't have extra terms
+        if len(key_check) > 0:
+            return False
 
-        return test_data
+        # To be equal, all checks must pass
+        return np.all(checks)
 
     def __repr__(self):
         """Print the basic Instrument properties."""
@@ -1115,14 +1101,10 @@ class Instrument(object):
                       '_test_mock_download': False}
 
         # Set method defaults
-        for mname in [mm for val in inst_methods.values() for mm in val]:
-            local_name = _kwargs_keys_to_func_name(mname)
-            setattr(self, local_name, self._pass_method)
+        self._assign_methods(inst_methods, 'method')
 
         # Set function defaults
-        for mname in [mm for val in inst_funcs.values() for mm in val]:
-            local_name = _kwargs_keys_to_func_name(mname)
-            setattr(self, local_name, _pass_func)
+        self._assign_methods(inst_funcs, 'function')
 
         # Set attribute defaults
         for iattr in inst_attrs.keys():
@@ -1155,49 +1137,6 @@ class Instrument(object):
                             'Supported ', tag_id_str))
             raise ValueError(estr)
 
-        # Assign the Instrument methods
-        missing = list()
-        for mstat in inst_methods.keys():
-            for mname in inst_methods[mstat]:
-                if hasattr(self.inst_module, mname):
-                    local_name = _kwargs_keys_to_func_name(mname)
-
-                    # Remote functions are not attached as methods unless
-                    # cast that way, specifically
-                    # https://stackoverflow.com/questions/972/
-                    #         adding-a-method-to-an-existing-object-instance
-                    local_method = types.MethodType(getattr(self.inst_module,
-                                                            mname), self)
-                    setattr(self, local_name, local_method)
-                else:
-                    missing.append(mname)
-                    if mstat == "required":
-                        raise AttributeError(
-                            "".join(['A `', mname, '` method is required',
-                                     ' for every Instrument']))
-
-        if len(missing) > 0:
-            gdm.logger.debug(
-                'Missing Instrument methods: {:}'.format(missing))
-
-        # Assign the Instrument functions
-        missing = list()
-        for mstat in inst_funcs.keys():
-            for mname in inst_funcs[mstat]:
-                if hasattr(self.inst_module, mname):
-                    local_name = _kwargs_keys_to_func_name(mname)
-                    setattr(self, local_name, getattr(self.inst_module, mname))
-                else:
-                    missing.append(mname)
-                    if mstat == "required":
-                        raise AttributeError(
-                            "".join(['A `', mname, '` function is required',
-                                     ' for every Instrument']))
-
-        if len(missing) > 0:
-            gdm.logger.debug(
-                'Missing Instrument methods: {:}'.format(missing))
-
         # Look for instrument default parameters
         missing = list()
         for iattr in inst_attrs.keys():
@@ -1207,34 +1146,12 @@ class Instrument(object):
                 missing.append(iattr)
 
         if len(missing) > 0:
-            gdm.logger.debug(' '.join(['These Instrument attributes kept',
-                                       'their default  values:',
-                                       '{:}'.format(missing)]))
+            gdm.logger.debug(''.join(['These Instrument attributes kept ',
+                                      'their default values: ', repr(missing)]))
 
-        # Check for download flags for tests
-        missing = list()
-        for iattr in test_attrs.keys():
-            # Check and see if this instrument has the desired test flag
-            if hasattr(self.inst_module, iattr):
-                local_attr = getattr(self.inst_module, iattr)
+        # Update and check the test suite flags
+        self._check_test_attrs(test_attrs)
 
-                # Test to see that this attribute is set for the desired
-                # `inst_id` and `tag`
-                if self.inst_id in local_attr.keys():
-                    if self.tag in local_attr[self.inst_id].keys():
-                        # Update the test attribute value
-                        setattr(self, iattr, local_attr[self.inst_id][self.tag])
-                    else:
-                        missing.append(iattr)
-                else:
-                    missing.append(iattr)
-            else:
-                missing.append(iattr)
-
-        if len(missing) > 0:
-            gdm.logger.debug(' '.join(['These Instrument test attributes',
-                                       'kept their default  values:',
-                                       '{:}'.format(missing)]))
         return
 
     def _assign_inst_module(self, platform, name):
@@ -1306,6 +1223,70 @@ class Instrument(object):
         else:
             raise ValueError(' '.join(('Inputs platform and name must both',
                                        'be strings, or both None.')))
+        return
+
+    def _assign_methods(self, func_dict, pass_type):
+        """Assign functions from a sub-module as Instrument methods.
+
+        Parameters
+        ----------
+        func_dict : dict
+            Dict with keys 'required' and 'optional' and values as a list
+            of the function names to assign.
+        pass_type : str
+            String specifying 'function' or 'method'
+
+        Raises
+        ------
+        KeyError
+            If unknown platform or name supplied
+        ImportError
+            If there was an error importing the instrument module
+        AttributeError
+            If a required Instrument method is missing
+
+        """
+        # Set method defaults
+        for mname in [mm for val in func_dict.values() for mm in val]:
+            local_name = _kwargs_keys_to_func_name(mname)
+            setattr(self, local_name, self._pass_method
+                    if pass_type.lower() == 'method' else _pass_func)
+
+        # With no module, the default pass functions are desired and have been
+        # assigned already
+        if self.inst_module is None:
+            return
+
+        # Assign the Instrument methods
+        missing = list()
+        for mstat in func_dict.keys():
+            for mname in func_dict[mstat]:
+                if hasattr(self.inst_module, mname):
+                    local_name = _kwargs_keys_to_func_name(mname)
+
+                    if pass_type.lower() == 'method':
+                        # Remote functions are not attached as methods unless
+                        # cast that way, specifically
+                        # https://stackoverflow.com/questions/972/
+                        #         adding-a-method-to-an-existing-object-instance
+                        local_method = types.MethodType(
+                            getattr(self.inst_module, mname), self)
+                    else:
+                        local_method = getattr(self.inst_module, mname)
+
+                    # Both methods and functions may now be attached
+                    setattr(self, local_name, local_method)
+                else:
+                    missing.append(mname)
+                    if mstat == "required":
+                        raise AttributeError("".join([
+                            'A `', mname, '` ', pass_type,
+                            ' is required for every Instrument']))
+
+        if len(missing) > 0:
+            gdm.logger.debug('Missing Instrument {:}: {:}'.format(
+                pass_type, missing))
+
         return
 
     def _assign_pad(self, pad):
@@ -1514,6 +1495,40 @@ class Instrument(object):
 
                 # Inputs have been checked, add to Instrument object.
                 self.custom_attach(cust['function'], **cust_kwargs)
+        return
+
+    def _check_test_attrs(self, test_attrs):
+        """Update the assigned test attributes to have the desired flags.
+
+        Parameters
+        ----------
+        test_attrs : dict
+            Dictionary with hidden Instrument attributes used in the test suite
+
+        """
+        missing = list()
+        for iattr in test_attrs.keys():
+            # Check and see if this instrument has the desired test flag
+            if hasattr(self.inst_module, iattr):
+                local_attr = getattr(self.inst_module, iattr)
+
+                # Test to see that this attribute is set for the desired
+                # `inst_id` and `tag`
+                if self.inst_id in local_attr.keys():
+                    if self.tag in local_attr[self.inst_id].keys():
+                        # Update the test attribute value
+                        setattr(self, iattr, local_attr[self.inst_id][self.tag])
+                    else:
+                        missing.append(iattr)
+                else:
+                    missing.append(iattr)
+            else:
+                missing.append(iattr)
+
+        if len(missing) > 0:
+            gdm.logger.debug(''.join(['These Instrument test attributes',
+                                      'kept their default values: ',
+                                      repr(missing)]))
         return
 
     def _load_data(self, date=None, fid=None, inc=None, load_kwargs=None):
