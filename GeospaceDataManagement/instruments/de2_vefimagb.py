@@ -161,9 +161,6 @@ def load(fnames, tag='', inst_id='', **kwargs):
     data = cdaweb.load_xarray(fnames, tag=tag, inst_id=inst_id,
                               epoch_name=epoch_name, drop_dims=drop_dims)
 
-    # Ensure all times are unique
-    general.distinguish_duplicate_times(data, time_inc_unit="us")
-
     return data
 
 

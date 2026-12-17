@@ -111,37 +111,4 @@ list_remote_files = functools.partial(cdaweb.cdas_list_remote_files,
 
 
 # Set the load routine
-def load(fnames, tag='', inst_id='', make_strict_time_flag=True):
-    """Load DE2 LANG data and meta data.
-
-    Parameters
-    ----------
-    fnames : array-like
-        iterable of filename strings, full path, to data files to be loaded.
-    tag : str
-        Tag name used to identify particular data set to be loaded.
-        (default='')
-    inst_id : str
-        Instrument ID used to identify particular data set to be loaded.
-        (default='')
-    make_strict_time_flag : bool
-        The DE2 LANG data contains duplicate timestamps, if True they will
-        be modified by 1 microsec to provide uniqueness (default=True)
-
-    Returns
-    -------
-    data : xr.Dataset
-        A xarray Dataset with data and meta data
-
-    Raises
-    ------
-    ValueError
-        If temporal dimensions are not consistent
-
-    """
-    data = cdaweb.load_xarray(fnames, tag=tag, inst_id=inst_id)
-
-    if make_strict_time_flag:
-        general.distinguish_duplicate_times(data, 'Epoch', 'us')
-
-    return data
+load = cdaweb.load_xarray
