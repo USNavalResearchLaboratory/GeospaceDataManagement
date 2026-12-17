@@ -114,7 +114,7 @@ list_files = functools.partial(general.list_files, format_str=format_str,
                                supported_tags=supported_tags)
 
 
-def download(date_array, tag, inst_id, data_path=None):
+def download(date_array, tag, inst_id, data_path=None, mock_download_dir=None):
     """Download data from the remote repository; not supported.
 
     Parameters
@@ -130,6 +130,10 @@ def download(date_array, tag, inst_id, data_path=None):
         is provided by GeospaceDataManagement. (default='')
     data_path : str or NoneType
         Path to directory where the data will be download data. (default=None)
+    mock_download_dir : str or NoneType
+        Local directory with downloaded files or None. If not None, will
+        process any files with the correct name and date as if they were
+        downloaded. (default=None)
 
     """
 
