@@ -21,7 +21,7 @@ except ImportError as ierr:
 
 try:
     from GeospaceDataManagement.instruments import nasa_methods  # noqa 401
-    __nasa__ = ['ace_epam_l2', 'ace_mag_l2', 'ace_sis_l2', 'ace_swepam_l2',
+    __nasa__ = ['ace_epam', 'ace_mag', 'ace_sis', 'ace_swepam',
                 'cnofs_ivm', 'cnofs_plp', 'cnofs_vefi', 'de2_fpi', 'de2_lang',
                 'de2_nacs', 'de2_rpa', 'de2_vefi', 'de2_vefimagb', 'de2_wats',
                 'dmsp_ssusi', 'formosat1_ivm', 'icon_euv', 'icon_fuv',
@@ -41,7 +41,8 @@ try:
               'sw_au', 'sw_cp', 'sw_dst', 'sw_f107', 'sw_flare', 'sw_hpo',
               'sw_kp', 'sw_mgii', 'sw_polarcap', 'sw_sbfield', 'sw_ssn',
               'sw_stormprob']
-    __all__.extend(__sw__)
+
+    __all__.extend([inst for inst in __sw__ if inst not in __all__])
 except ImportError as ierr:
     import GeospaceDataManagement
     GeospaceDataManagement.logger.info(ierr)
