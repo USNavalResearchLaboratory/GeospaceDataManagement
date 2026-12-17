@@ -104,14 +104,21 @@ _test_dates = {
     '5min': {tag: dt.datetime(2022, 1, 1) for tag in inst_ids['5min']},
     '1hr': {tag: dt.datetime(2022, 1, 1) for tag in inst_ids['1hr']}}
 
-# Set the trigger for testing mock downloads
-_test_mock_download = {'': {tag: True for tag in inst_ids['']},
-                       '12sec': {tag: False for tag in inst_ids['12sec']},
-                       '5min': {tag: False for tag in inst_ids['5min']},
-                       '1hr': {tag: False for tag in inst_ids['1hr']}}
+# Set the triggers for testing downloads; separate by space weather and NASA
+_test_download {
+    '': {tag: False if nasa else True for tag in inst_ids['']},
+    '12sec': {tag: True if nasa else False for tag in inst_ids['12sec']},
+    '5min': {tag: True if nasa else False for tag in inst_ids['5min']},
+    '1hr': {tag: True if nasa else False for tag in inst_ids['1hr']}}
+_test_mock_download = {
+    '': {tag: False if nasa else True for tag in inst_ids['']},
+    '12sec': {tag: False for tag in inst_ids['12sec']},
+    '5min': {tag: False for tag in inst_ids['5min']},
+    '1hr': {tag: False for tag in inst_ids['1hr']}}
 
 # Set clean warning tests
-_clean_warn = {'': {tag: sw_ace.clean_warn for tag in inst_ids['']}}
+if not nasa:
+    _clean_warn = {'': {tag: sw_ace.clean_warn for tag in inst_ids['']}}
 
 # ----------------------------------------------------------------------------
 # Instrument methods
