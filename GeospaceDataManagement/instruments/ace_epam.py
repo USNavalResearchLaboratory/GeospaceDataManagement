@@ -105,7 +105,7 @@ _test_dates = {
     '1hr': {tag: dt.datetime(2022, 1, 1) for tag in inst_ids['1hr']}}
 
 # Set the triggers for testing downloads; separate by space weather and NASA
-_test_download {
+_test_download = {
     '': {tag: False if nasa else True for tag in inst_ids['']},
     '12sec': {tag: True if nasa else False for tag in inst_ids['12sec']},
     '5min': {tag: True if nasa else False for tag in inst_ids['5min']},
