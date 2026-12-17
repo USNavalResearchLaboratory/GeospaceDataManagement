@@ -100,7 +100,7 @@ now = dt.datetime.now(tz=dt.timezone.utc)
 _test_dates = {
     '': {'realtime': dt.datetime(now.year, now.month, now.day),
          'historic': dt.datetime(2009, 1, 1)},
-    '12sec': {tag: dt.datetime(2022, 1, 1) for tag in inst_ids['23sec']},
+    '12sec': {tag: dt.datetime(2022, 1, 1) for tag in inst_ids['12sec']},
     '5min': {tag: dt.datetime(2022, 1, 1) for tag in inst_ids['5min']},
     '1hr': {tag: dt.datetime(2022, 1, 1) for tag in inst_ids['1hr']}}
 
