@@ -491,7 +491,7 @@ class Files(object):
         return
 
     def _eval_inst_info_eq(self, other):
-        """Evaluate the equality of the `inst_info` class attribute
+        """Evaluate the equality of the `inst_info` class attribute.
 
         Parameters
         ----------
