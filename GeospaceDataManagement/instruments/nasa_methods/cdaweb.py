@@ -119,13 +119,14 @@ def try_inst_dict(inst_id, tag, supported_tags):
 
 
 def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
-                epoch_name='Epoch', drop_dims=None, var_translation=None,
-                drop_meta_labels=None):
+                epoch_name='Epoch', time_inc_unit='us', drop_dims=None,
+                var_translation=None, drop_meta_labels=None,
+                drop_duplicates=False):
     """Load NASA CDAWeb CDF files into an xarray Dataset.
 
     Parameters
     ----------
-    fnames : pandas.Series
+    fnames : pds.Series
         Series of filenames
     tag : str
         Data product tag (default='')
@@ -142,6 +143,9 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
         specified by `epoch_origin` with units specified by `epoch_unit`. This
         epoch variable will be converted to a `DatetimeIndex` for consistency
         across GeospaceDataMangement instruments.  (default='Epoch')
+    time_inc_unit : str
+        Units for time increment, following numpy time unit standards
+        (default='us')
     drop_dims : list or NoneType
         List of variable dimensions that should be dropped. Applied
         to data as loaded from the file. (default=None)
@@ -151,6 +155,9 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
     drop_meta_labels : list or NoneType
         List of variable metadata labels that should be dropped. Applied
         to meta data as loaded from the file. (default=None)
+    drop_dupicates : bool
+        If True, drops values with duplicate times instead of altering the
+        timestamp (default=False)
 
     Returns
     -------
@@ -223,6 +230,11 @@ def load_xarray(fnames, tag='', inst_id='', file_cadence=dt.timedelta(days=1),
     if epoch_name != 'time':
         data = general.convert_epoch_name(data, epoch_name, 'time')
         epoch_name = 'time'
+
+    # Ensure all times are unique
+    data = general.distinguish_duplicate_times(data, epoch_name='time',
+                                               time_inc_unit=time_inc_unit,
+                                               drop=drop_duplicates)
 
     return data
 
