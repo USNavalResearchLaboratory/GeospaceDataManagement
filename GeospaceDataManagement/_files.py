@@ -340,22 +340,7 @@ class Files(object):
 
                 # There are two types of checks based on value type
                 if key == 'inst_info':
-                    for ii_key in self.inst_info.keys():
-                        if ii_key == 'inst':
-                            # Don't want a recursive check on `inst`, which
-                            # contains `Files`. If the string
-                            # representations are the same we consider
-                            # them the same.
-                            try:
-                                checks.append(str(self.inst_info[ii_key])
-                                              == str(other.inst_info[ii_key]))
-                            except AttributeError:
-                                # If one object is missing a required key
-                                return False
-                        else:
-                            # Standard attribute check
-                            checks.append(self.inst_info[ii_key]
-                                          == other.inst_info[ii_key])
+                    checks.append(self._eval_inst_info_eq(other))
                 else:
                     try:
                         # Comparison only works for identically-labeled
@@ -504,6 +489,40 @@ class Files(object):
             self.files = files_info.astype(np.dtype('O'))
 
         return
+
+    def _eval_inst_info_eq(self, other):
+        """Evaluate the equality of the `inst_info` class attribute
+
+        Parameters
+        ----------
+        other : any
+            Other object with `inst_info` atribute to compare for equality
+
+        Returns
+        -------
+        bool
+            True if the Files.inst_info attribute between self and `other`
+            are equal, False if they are not
+
+        """
+        checks = list()
+        for ii_key in self.inst_info.keys():
+            if ii_key == 'inst':
+                # Don't want a recursive check on `inst`, which
+                # contains `Files`. If the string
+                # representations are the same we consider
+                # them the same.
+                try:
+                    checks.append(str(self.inst_info[ii_key])
+                                  == str(other.inst_info[ii_key]))
+                except AttributeError:
+                    # If one object is missing a required key
+                    return False
+            else:
+                # Standard attribute check
+                checks.append(self.inst_info[ii_key] == other.inst_info[ii_key])
+
+        return np.all(checks)
 
     def _ensure_unique_file_datetimes(self):
         """Update the file list (`self.files`) to ensure uniqueness.
