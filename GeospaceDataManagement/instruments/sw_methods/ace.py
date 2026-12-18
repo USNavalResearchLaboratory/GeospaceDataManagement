@@ -53,8 +53,8 @@ refs = {'mag': "".join(["'The ACE Magnetic Field Experiment', ",
                         'Explorer. Space Sci. Rev., 86, 357–408 (1998). ',
                         'https://doi.org/10.1023/A:1005027929871']),
         'mission': ''.join(('Stone, E., Frandsen, A., Mewaldt, R. et al. ',
-                            'The Advanced Composition Explorer. Space Science',
-                            ' Reviews 86, 1–22 (1998).',
+                            'The Advanced Composition Explorer. Space Sci. ',
+                            'Rev. 86, 1–22 (1998).',
                             'https://doi.org/10.1023/A:1005082526237'))}
 
 
