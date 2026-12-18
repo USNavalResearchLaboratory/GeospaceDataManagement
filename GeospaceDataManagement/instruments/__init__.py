@@ -26,7 +26,7 @@ try:
                 'de2_nacs', 'de2_rpa', 'de2_vefi', 'de2_vefimagb', 'de2_wats',
                 'dmsp_ssusi', 'formosat1_ivm', 'icon_euv', 'icon_fuv',
                 'icon_ivm', 'icon_mighti', 'igs_gps', 'iss_fpmu',
-                'maven_insitu_kp', 'maven_mag', 'maven_sep', 'mgs_mag',
+                'maven_insitukp', 'maven_mag', 'maven_sep', 'mgs_mag',
                 'omni_hro', 'reach_dosimeter', 'ses14_gold', 'timed_guvi',
                 'timed_saber', 'timed_see']
     __all__.extend(__nasa__)

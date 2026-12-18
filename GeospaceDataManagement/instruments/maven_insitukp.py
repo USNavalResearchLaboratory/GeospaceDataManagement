@@ -24,7 +24,7 @@ Properties
 platform
     'maven'
 name
-    'insitu_kp'
+    'insitukp'
 tag
     None supported
 inst_id
@@ -36,7 +36,7 @@ Examples
 ::
     import GeospaceDataManagement as gdm
 
-    insitukp = gdm.Instrument(platform='maven', name='insitu_kp')
+    insitukp = gdm.Instrument(platform='maven', name='insitukp')
     insitukp.download(dt.datetime(2020, 1, 1), dt.datetime(2020, 1, 31))
     insitukp.load(2020, 1, use_header=True)
 
@@ -54,7 +54,7 @@ from GeospaceDataManagement.instruments.nasa_methods import maven
 # Instrument attributes
 
 platform = 'maven'
-name = 'insitu_kp'
+name = 'insitukp'
 tags = {'': 'in situ Key Parameter data'}
 inst_ids = {'': ['']}
 
