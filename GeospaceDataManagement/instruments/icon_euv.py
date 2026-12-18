@@ -76,7 +76,7 @@ inst_ids = {'': ['']}
 _test_dates = {'': {'': dt.datetime(2020, 1, 1)}}
 # TODO(#2): Remove when compliant with multi-day load tests
 _new_tests = {'': {'': False}}
-_test_load_opt = {'': {'': {'keep_original_names': True}}}
+_test_load_opt = {'': {'': [{'keep_original_names': True}]}}
 
 # ----------------------------------------------------------------------------
 # Instrument methods

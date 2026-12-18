@@ -72,10 +72,11 @@ inst_ids = {'': ['day', 'night']}
 # Instrument test attributes
 
 _test_dates = {'': {kk: dt.datetime(2020, 1, 1) for kk in tags.keys()}}
-_test_load_opt = {'': {kk: {'keep_original_names': True} for kk in tags.keys()}}
+_test_load_opt = {'': {tag: [{'keep_original_names': True}]
+                       for tag in inst_ids['']}}
 
 # TODO(#2): Remove when compliant with multi-day load tests
-_new_tests = {inst_id: {tag: False for tag in tags.keys()}
+_new_tests = {inst_id: {tag: False for tag in inst_ids[inst_id]}
               for inst_id in inst_ids.keys()}
 _clean_warn = {
     inst_id: {tag:

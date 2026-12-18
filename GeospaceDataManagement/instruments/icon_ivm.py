@@ -77,7 +77,7 @@ multi_file_day = True
 
 _test_dates = {'a': {'': dt.datetime(2020, 1, 1)},
                'b': {'': dt.datetime(2021, 6, 15)}}
-_test_load_opt = {jj: {'': {'keep_original_names': True}}
+_test_load_opt = {jj: {'': [{'keep_original_names': True}]}
                   for jj in inst_ids.keys()}
 
 # ----------------------------------------------------------------------------

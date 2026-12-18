@@ -101,8 +101,7 @@ _test_dates = {
     iid: {tag: dt.datetime(2007 if tag.find('spectrograph') > 0 else 2005, 12,
                            13) for tag in inst_ids[iid]}
     for iid in inst_ids.keys()}
-_test_load_opt = {iid: {tag: {'combine_times': True}
-                        for tag in inst_ids[iid]}
+_test_load_opt = {iid: {tag: [{'combine_times': True}] for tag in inst_ids[iid]}
                   for iid in ['high_res', 'low_res']}
 # TODO(#2): Remove when compliant with multi-day load tests
 _new_tests = {'high_res': {tag: False for tag in inst_ids['high_res']}}
