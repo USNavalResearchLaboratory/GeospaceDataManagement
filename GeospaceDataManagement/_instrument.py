@@ -2393,8 +2393,8 @@ class Instrument(object):
 
         Returns
         -------
-        curr : dt.datetime
-            Current date for loading
+        curr : dt.datetime or int
+            Current date or file ID for loading
 
         Raises
         ------
@@ -2506,7 +2506,228 @@ class Instrument(object):
 
         return curr
 
-    def _test_unique_monotonic_increasing(self):
+    def _enforce_monotonically_increasing(self, data, sort_method="sortby"):
+        """Enforce a monotoncally increasing temporal cadence on data.
+
+        Parameters
+        ----------
+        data : xr.Dataset
+            A data set with optional meta data
+        sort_method : str
+            Sort method attribute (default='sortby')
+
+        Returns
+        -------
+        data : xr.Dataset
+            Potentially sorted data with optional meta data
+
+        """
+        # Only sort data if necessary
+        if not self._index(data).is_monotonic_increasing:
+            # Actively discover the time index name for sorting
+            sort_args = self._get_epoch_name_from_data(data=data)
+
+            # Retrieve the sorting function and apply it to the data
+            data = getattr(data, sort_method)(*sort_args)
+
+        return
+
+    def _increment_load_track(self, curr):
+        """Increment the loading track based on load type.
+
+        Parameters
+        ----------
+        curr : dt.datetime or int
+            Current date or file ID for loading
+
+        """
+        # Make tracking indexes consistent with new loads, as date loading and
+        # file loading have to be treated differently due to change in inclusive
+        # or exclusive range end treatment. Loading by file is inclusive.
+        if self._load_by_date:
+            # Arithmetic uses datetime or DateOffset objects
+            self._next_data_track = curr + self.load_step
+            self._prev_data_track = curr - self.load_step
+        else:
+            # Arithmetic uses integers
+            self._next_data_track = curr + self.load_step + 1
+            self._prev_data_track = curr - self.load_step - 1
+
+        return
+
+    def _multiday_load(self, curr, kwargs):
+        """Load multiple days of data.
+
+        Parameters
+        ----------
+        curr : dt.datetime or int
+            Current date or file ID for loading
+        kwargs : dict
+            Optional loading kwargs
+
+        Returns
+        -------
+        first_time : dt.datetime
+            First time that is loaded
+        last_time : dt.datetime
+            Last time that is loaded
+        want_last_pad : bool
+            We want the data from the pad for the full load
+
+        Raises
+        ------
+        ValueError
+            If the data padding window is not consistent with the data set
+
+        """
+        # If `pad` or `multi_file_day` is True, need to load three days/files
+        loop_pad = self.pad if self.pad is not None else dt.timedelta(seconds=0)
+
+        # Check for consistency between loading range and data padding, if any
+        if self.pad is not None:
+            if self._load_by_date:
+                if curr + self.load_step < curr + loop_pad:
+                    estr = ''.join(('Data padding window must be shorter than ',
+                                    'data loading window. Load a greater ',
+                                    'range of data or shorten the padding.'))
+                    raise ValueError(estr)
+            else:
+                # Loading by file
+                wstr = ''.join(('Using a data padding window when loading by ',
+                                'file can produce unexpected results whenever',
+                                ' the padding window is longer than the range',
+                                ' of data in a file.'))
+                gdm.logger.warning(wstr)
+
+        if self._empty(self._next_data) and self._empty(self._prev_data):
+            # Data has not already been loaded for previous and next days.
+            # Load data for all three.
+            gdm.logger.debug('Initializing data cache.')
+
+            # Using current date or fid to load today, the day before, and the
+            # day after
+            self._prev_data = self._load_prev(load_kwargs=kwargs)
+            self._curr_data = self._load_data(
+                date=self.date, fid=self._fid, inc=self.load_step,
+                load_kwargs=kwargs)
+            self._next_data = self._load_next(load_kwargs=kwargs)
+        elif self._next_data_track == curr:
+            gdm.logger.debug('Using data cache. Loading next.')
+
+            # Moving forward in time, load the subsequent data and cycle
+            # previous, current, and next data pointers
+            del self._prev_data
+            self._prev_data = self._curr_data
+            self._curr_data = self._next_data
+            self._next_data = self._load_next(load_kwargs=kwargs)
+        elif self._prev_data_track == curr:
+            gdm.logger.debug('Using data cache. Loading previous.')
+
+            # Moving backward in time, load the previous data and cycle
+            # previous, current, and next data pointers
+            del self._next_data
+            self._next_data = self._curr_data
+            self._curr_data = self._prev_data
+            self._prev_data = self._load_prev(load_kwargs=kwargs)
+        else:
+            # Jumped in time or switched from file based to date based access
+            gdm.logger.debug('Resetting data cache.')
+            del self._prev_data, self._curr_data, self._next_data
+
+            self._prev_data = self._load_prev(load_kwargs=kwargs)
+            self._curr_data = self._load_data(
+                date=self.date, fid=self._fid, inc=self.load_step,
+                load_kwargs=kwargs)
+            self._next_data = self._load_next(load_kwargs=kwargs)
+
+        # Make sure datetime indices for all data are monotonically increasing
+        sort_method = 'sortby'
+
+        self._prev_data = self._enforce_monotonically_increasing(
+            self._prev_data, sort_method)
+        self._curr_data = self._enforce_monotonically_increasing(
+            self._curr_data, sort_method)
+        self._next_data = self._enforce_monotonically_increasing(
+            self._next_data, sort_method)
+
+        # Make tracking indexes consistent with new loads, as date loading and
+        # file loading have to be treated differently due to change in inclusive
+        # or exclusive range end treatment. Loading by file is inclusive.
+        self._increment_load_track(curr)
+
+        # Attach data to object
+        if not self._empty(self._curr_data):
+            # The data being added isn't empty, so copy the data values
+            self.data = self._curr_data.copy()
+        else:
+            self.data = self._null_data.copy()
+
+        # Load by file or by date, as specified
+        if self._load_by_date:
+            # Multi-file days can extend past a single day, only want data
+            # from a specific date if loading by day.  Set up times for
+            # the possible data padding coming up.
+            first_time = self.date
+            first_pad = self.date - loop_pad
+            last_time = self.date + self.load_step
+            last_pad = self.date + self.load_step + loop_pad
+            want_last_pad = False
+        elif (not self._load_by_date) and (not self.multi_file_day):
+            # Loading by file, can't be a multi_file-day flag situation
+            first_time = self._index(self._curr_data)[0]
+            first_pad = first_time - loop_pad
+            last_time = self._index(self._curr_data)[-1]
+            last_pad = last_time + loop_pad
+            want_last_pad = True
+        else:
+            raise ValueError("Can't have multi_file_day and load by file.")
+
+        # Pad data based upon passed parameter
+        cdata = list()
+        include = None
+        if not self._empty(self._prev_data) and not self.empty:
+            # __getitem__ is used to handle data slicing
+            pdata = self.__getitem__(slice(first_pad, self.index[0]),
+                                     data=self._prev_data)
+            if not self._empty(pdata):
+                # Test the data index, slicing if necessary
+                pindex = self._index(data=pdata)
+                if len(pindex) > 0:
+                    if pindex[-1] == self.index[0]:
+                        pdata = self.__getitem__(slice(-1), data=pdata)
+                    cdata.append(pdata)
+                    include = 1
+
+        if not self._empty(self._next_data) and not self.empty:
+            # __getitem__ is used to handle data slicing
+            ndata = self.__getitem__(slice(self.index[-1], last_pad),
+                                     data=self._next_data)
+            if not self._empty(ndata):
+                # Test the data index, slicing if necessary
+                nindex = self._index(data=ndata)
+                if len(nindex) > 1:
+                    if nindex[0] == self.index[-1]:
+                        ndata = self.__getitem__(slice(1, len(nindex)),
+                                                 data=ndata)
+                    cdata.append(ndata)
+                    if include is None:
+                        include = 0
+
+        # Concatonate the current, previous, and next data
+        if len(cdata) > 0:
+            self.concat_data(cdata, include=include)
+
+        if len(self.index) > 0:
+            self.data = self[first_pad:last_pad]
+
+            # Want exclusive end slicing behavior from above
+            if not self.empty:
+                if (self.index[-1] == last_pad) and (not want_last_pad):
+                    self.data = self[:-1]
+
+        return first_time, last_time, want_last_pad
+
+    def _eval_unique_monotonic_increasing(self):
         """Ensure the loaded data is unique and monotonically increasing.
 
         Raises
@@ -3232,164 +3453,9 @@ class Instrument(object):
                                             end_date=end_date, fname=fname,
                                             stop_fname=stop_fname)
 
-        # If `pad` or `multi_file_day` is True, need to load three days/files
-        loop_pad = self.pad if self.pad is not None else dt.timedelta(seconds=0)
-
-        # Check for consistency between loading range and data padding, if any
-        if self.pad is not None:
-            if self._load_by_date:
-                if curr + self.load_step < curr + loop_pad:
-                    estr = ''.join(('Data padding window must be shorter than ',
-                                    'data loading window. Load a greater ',
-                                    'range of data or shorten the padding.'))
-                    raise ValueError(estr)
-            else:
-                # Loading by file
-                wstr = ''.join(('Using a data padding window when loading by ',
-                                'file can produce unexpected results whenever',
-                                ' the padding window is longer than the range',
-                                ' of data in a file.'))
-                gdm.logger.warning(wstr)
-
         if (self.pad is not None) or self.multi_file_day:
-            if self._empty(self._next_data) and self._empty(self._prev_data):
-                # Data has not already been loaded for previous and next days.
-                # Load data for all three.
-                gdm.logger.debug('Initializing data cache.')
-
-                # Using current date or fid
-                self._prev_data = self._load_prev(load_kwargs=kwargs)
-                self._curr_data = self._load_data(
-                    date=self.date, fid=self._fid, inc=self.load_step,
-                    load_kwargs=kwargs)
-                self._next_data = self._load_next(load_kwargs=kwargs)
-            else:
-                if self._next_data_track == curr:
-                    gdm.logger.debug('Using data cache. Loading next.')
-                    # Moving forward in time
-                    del self._prev_data
-                    self._prev_data = self._curr_data
-                    self._curr_data = self._next_data
-                    self._next_data = self._load_next(load_kwargs=kwargs)
-                elif self._prev_data_track == curr:
-                    gdm.logger.debug('Using data cache. Loading previous.')
-                    # Moving backward in time
-                    del self._next_data
-                    self._next_data = self._curr_data
-                    self._curr_data = self._prev_data
-                    self._prev_data = self._load_prev(load_kwargs=kwargs)
-                else:
-                    # Jumped in time/or switched from file based to date based
-                    # access
-                    gdm.logger.debug('Resetting data cache.')
-                    del self._prev_data
-                    del self._curr_data
-                    del self._next_data
-                    self._prev_data = self._load_prev(load_kwargs=kwargs)
-                    self._curr_data = self._load_data(
-                        date=self.date, fid=self._fid, inc=self.load_step,
-                        load_kwargs=kwargs)
-                    self._next_data = self._load_next(load_kwargs=kwargs)
-
-            # Make sure datetime indices for all data is monotonic
-            sort_method = 'sortby'
-
-            if not self._index(self._prev_data).is_monotonic_increasing:
-                sort_args = self._get_epoch_name_from_data(data=self._prev_data)
-                self._prev_data = getattr(self._prev_data,
-                                          sort_method)(*sort_args)
-            if not self._index(self._curr_data).is_monotonic_increasing:
-                sort_args = self._get_epoch_name_from_data(data=self._curr_data)
-                self._curr_data = getattr(self._curr_data,
-                                          sort_method)(*sort_args)
-            if not self._index(self._next_data).is_monotonic_increasing:
-                sort_args = self._get_epoch_name_from_data(data=self._next_data)
-                self._next_data = getattr(self._next_data,
-                                          sort_method)(*sort_args)
-
-            # Make tracking indexes consistent with new loads, as date loading
-            # and file loading have to be treated differently due to change in
-            # inclusive/exclusive range end treatment. Loading by file is
-            # inclusive.
-            if self._load_by_date:
-                # Arithmetic uses datetime or DateOffset objects
-                self._next_data_track = curr + self.load_step
-                self._prev_data_track = curr - self.load_step
-            else:
-                # Arithmetic uses integers
-                self._next_data_track = curr + self.load_step + 1
-                self._prev_data_track = curr - self.load_step - 1
-
-            # Attach data to object
-            if not self._empty(self._curr_data):
-                # The data being added isn't empty, so copy the data values
-                self.data = self._curr_data.copy()
-            else:
-                self.data = self._null_data.copy()
-
-            # Load by file or by date, as specified
-            if self._load_by_date:
-                # Multi-file days can extend past a single day, only want data
-                # from a specific date if loading by day.  Set up times for
-                # the possible data padding coming up.
-                first_time = self.date
-                first_pad = self.date - loop_pad
-                last_time = self.date + self.load_step
-                last_pad = self.date + self.load_step + loop_pad
-                want_last_pad = False
-            elif (not self._load_by_date) and (not self.multi_file_day):
-                # Loading by file, can't be a multi_file-day flag situation
-                first_time = self._index(self._curr_data)[0]
-                first_pad = first_time - loop_pad
-                last_time = self._index(self._curr_data)[-1]
-                last_pad = last_time + loop_pad
-                want_last_pad = True
-            else:
-                raise ValueError(" ".join(("Can't have multi_file_day and load",
-                                           "by file.")))
-
-            # Pad data based upon passed parameter
-            cdata = list()
-            include = None
-            if not self._empty(self._prev_data) and not self.empty:
-                # __getitem__ is used to handle data slicing
-                pdata = self.__getitem__(slice(first_pad, self.index[0]),
-                                         data=self._prev_data)
-                if not self._empty(pdata):
-                    # Test the data index, slicing if necessary
-                    pindex = self._index(data=pdata)
-                    if len(pindex) > 0:
-                        if pindex[-1] == self.index[0]:
-                            pdata = self.__getitem__(slice(-1), data=pdata)
-                        cdata.append(pdata)
-                        include = 1
-
-            if not self._empty(self._next_data) and not self.empty:
-                # __getitem__ is used to handle data slicing
-                ndata = self.__getitem__(slice(self.index[-1], last_pad),
-                                         data=self._next_data)
-                if not self._empty(ndata):
-                    # Test the data index, slicing if necessary
-                    nindex = self._index(data=ndata)
-                    if len(nindex) > 1:
-                        if nindex[0] == self.index[-1]:
-                            ndata = self.__getitem__(
-                                slice(1, len(nindex)), data=ndata)
-                        cdata.append(ndata)
-                        if include is None:
-                            include = 0
-
-            # Concatonate the current, previous, and next data
-            if len(cdata) > 0:
-                self.concat_data(cdata, include=include)
-
-            if len(self.index) > 0:
-                self.data = self[first_pad:last_pad]
-
-                # Want exclusive end slicing behavior from above
-                if not self.empty:
-                    if (self.index[-1] == last_pad) and (not want_last_pad):
-                        self.data = self[:-1]
+            first_time, last_time, want_last_pad = self._multiday_load(
+                curr, kwargs)
         else:
             # If self.pad is False, load single day
             self.data = self._load_data(date=self.date, fid=self._fid,
@@ -3407,7 +3473,7 @@ class Instrument(object):
         # Ensure data is unique and monotonic. Check occurs after all the data
         # padding loads, or individual load. Thus, it can potentially check
         # issues with padding or with raw data.
-        self._test_unique_monotonic_increasing()
+        self._eval_unique_monotonic_increasing()
 
         # Apply the instrument preprocess routine, if data present
         if not self.empty:
