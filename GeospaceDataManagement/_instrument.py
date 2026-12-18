@@ -2354,6 +2354,189 @@ class Instrument(object):
                                      'bounds to reflect new data coverage']))
         return
 
+    def _update_load_parameters(self, yr=None, doy=None, end_yr=None,
+                                end_doy=None, date=None, end_date=None,
+                                fname=None, stop_fname=None):
+        """Update the Instrument parameters needed for the `load` method.
+
+        Parameters
+        ----------
+        yr : int or NoneType
+            Year for desired data. gdm will load all files with an
+            associated date between `yr`, `doy` and `yr`, `doy` + 1.
+            (default=None)
+        doy : int or NoneType
+            Day of year for desired data. Must be present with `yr` input.
+            (default=None)
+        end_yr : int or NoneType
+            Used when loading a range of dates, from `yr`, `doy` to `end_yr`,
+            `end_doy` based upon the dates associated with the Instrument's
+            files. Date range is inclusive for `yr`, `doy` but exclusive for
+            `end_yr`, `end_doy`. (default=None)
+        end_doy : int or NoneType
+            Used when loading a range of dates, from `yr`, `doy` to `end_yr`,
+            `end_doy` based upon the dates associated with the Instrument's
+            files. Date range is inclusive for `yr`, `doy` but exclusive for
+            `end_yr`, `end_doy`. (default=None)
+        date : dt.datetime or NoneType
+            Date to load data. gdm will load all files with an associated
+            date between `date` and `date` + 1 day. (default=None)
+        end_date : dt.datetime or NoneType
+            Used when loading a range of data from `date` to `end_date` based
+            upon the dates associated with the Instrument's files. Date range
+            is inclusive for `date` but exclusive for `end_date`. (default=None)
+        fname : str or NoneType
+            Filename to be loaded (default=None)
+        stop_fname : str or NoneType
+            Used when loading a range of filenames from `fname` to `stop_fname`,
+            inclusive. (default=None)
+
+        Returns
+        -------
+        curr : dt.datetime
+            Current date for loading
+
+        Raises
+        ------
+        TypeError
+            For incomplete or incorrect input
+        ValueError
+            For input incompatible with Instrument set-up
+
+        """
+        if yr is not None and doy is not None:
+            if doy < 1 or doy > 366:
+                estr = ''.join(('Day of year (doy) is only valid between and ',
+                                'including 1-366.'))
+                raise ValueError(estr)
+
+            # Verify arguments make sense, in context
+            _check_load_arguments_none([fname, stop_fname, date, end_date],
+                                       raise_error=True)
+
+            # Convert yr/doy to a date
+            date = dt.datetime.strptime("{:.0f} {:.0f}".format(yr, doy),
+                                        "%Y %j")
+            self._set_load_parameters(date=date, fid=None)
+
+            if end_yr is not None and end_doy is not None:
+                if end_doy < 1 or end_doy > 366:
+                    estr = ''.join(('Day of year (end_doy) is only valid ',
+                                    'between and including 1-366.'))
+                    raise ValueError(estr)
+                end_date = dt.datetime.strptime(
+                    "{:.0f} {:.0f}".format(end_yr, end_doy), "%Y %j")
+                self.load_step = end_date - date
+            elif end_yr is not None or end_doy is not None:
+                estr = ''.join(('Both end_yr and end_doy must be set, ',
+                                'or neither.'))
+                raise ValueError(estr)
+            else:
+                # Increment end by a day if none supplied
+                self.load_step = dt.timedelta(days=1)
+
+            curr = self.date
+
+        elif date is not None:
+            # Verify arguments make sense, in context
+            _check_load_arguments_none([fname, stop_fname, yr, doy, end_yr,
+                                        end_doy], raise_error=True)
+
+            # Ensure date portion from user is only year, month, day
+            self._set_load_parameters(date=date, fid=None)
+            date = gdm.utils.time.filter_datetime_input(date)
+
+            # Increment after determining the desired step size
+            if end_date is not None:
+                # Support loading a range of dates
+                self.load_step = end_date - date
+            else:
+                # Defaults to single day load
+                self.load_step = dt.timedelta(days=1)
+            curr = date
+
+        elif fname is not None:
+            # Verify arguments make sense, in context
+            _check_load_arguments_none([yr, doy, end_yr, end_doy, date,
+                                        end_date], raise_error=True)
+
+            # Date will have to be set later by looking at the data
+            self._set_load_parameters(date=None,
+                                      fid=self.files.get_index(fname))
+
+            # Check for loading by file range
+            if stop_fname is not None:
+                # Get index for both files so the delta may be computed
+                idx1 = self.files.get_index(fname)
+                idx2 = self.files.get_index(stop_fname)
+                diff = idx2 - idx1
+                if diff < 0:
+                    estr = ''.join(('`stop_fname` must occur at a later date ',
+                                    'than `fname`. Swapping filename inputs ',
+                                    'will resolve the error.'))
+                    raise ValueError(estr)
+                else:
+                    self.load_step = diff
+            else:
+                # Increment one file at a time
+                self.load_step = 0
+            curr = self._fid.copy()
+
+        elif _check_load_arguments_none([yr, doy, end_yr, end_doy, date,
+                                         end_date, fname, stop_fname]):
+            # Empty call, treat as if all data requested
+            if self.multi_file_day:
+                estr = ''.join(('`load()` is not supported with multi_file_day',
+                                '=True.'))
+                raise ValueError(estr)
+            if self.pad is not None:
+                estr = ' '.join(('`load()` is not supported with data padding',
+                                 'enabled.'))
+                raise ValueError(estr)
+
+            date = self.files.files.index[0]
+            end_date = self.files.files.index[-1] + dt.timedelta(days=1)
+
+            self._set_load_parameters(date=date, fid=None)
+            curr = date
+            self.load_step = end_date - date
+        else:
+            estr = 'Unknown or incomplete input combination.'
+            raise TypeError(estr)
+
+        return curr
+
+    def _test_unique_monotonic_increasing(self):
+        """Ensure the loaded data is unique and monotonically increasing.
+
+        Raises
+        ------
+        ValueError
+            If times are not unique or they are not monotonically increasing
+            and the strict_time_flag is set to True.
+
+        """
+        if self.empty:
+            return
+
+        # Ensure data is unique and monotonic. Check occurs after all the data
+        # padding loads, or individual load. Thus, it can potentially check
+        # issues with padding or with raw data.
+        if not (self.index.is_monotonic_increasing and self.index.is_unique):
+            message = ''
+            if not self.index.is_unique:
+                message = ' '.join((message, 'Loaded data is not unique.'))
+            if not self.index.is_monotonic_increasing:
+                message = ' '.join((message, 'Loaded data is not',
+                                   'monotonically increasing. '))
+            if self.strict_time_flag:
+                raise ValueError(' '.join((message, 'To continue to use data,'
+                                           'set inst.strict_time_flag=False',
+                                           'before loading data')))
+            else:
+                warnings.warn(message, stacklevel=2)
+        return
+
     # -----------------------------------------------------------------------
     # Define all accessible methods
 
@@ -3044,105 +3227,10 @@ class Instrument(object):
                 kwargs[lkey] = self.kwargs['load'][lkey]
 
         # Set options used by loading routine based upon user input
-        if yr is not None and doy is not None:
-            if doy < 1 or doy > 366:
-                estr = ''.join(('Day of year (doy) is only valid between and ',
-                                'including 1-366.'))
-                raise ValueError(estr)
-
-            # Verify arguments make sense, in context
-            _check_load_arguments_none([fname, stop_fname, date, end_date],
-                                       raise_error=True)
-
-            # Convert yr/doy to a date
-            date = dt.datetime.strptime("{:.0f} {:.0f}".format(yr, doy),
-                                        "%Y %j")
-            self._set_load_parameters(date=date, fid=None)
-
-            if end_yr is not None and end_doy is not None:
-                if end_doy < 1 or end_doy > 366:
-                    estr = ''.join(('Day of year (end_doy) is only valid ',
-                                    'between and including 1-366.'))
-                    raise ValueError(estr)
-                end_date = dt.datetime.strptime(
-                    "{:.0f} {:.0f}".format(end_yr, end_doy), "%Y %j")
-                self.load_step = end_date - date
-            elif end_yr is not None or end_doy is not None:
-                estr = ''.join(('Both end_yr and end_doy must be set, ',
-                                'or neither.'))
-                raise ValueError(estr)
-            else:
-                # Increment end by a day if none supplied
-                self.load_step = dt.timedelta(days=1)
-
-            curr = self.date
-
-        elif date is not None:
-            # Verify arguments make sense, in context
-            _check_load_arguments_none([fname, stop_fname, yr, doy, end_yr,
-                                        end_doy], raise_error=True)
-
-            # Ensure date portion from user is only year, month, day
-            self._set_load_parameters(date=date, fid=None)
-            date = gdm.utils.time.filter_datetime_input(date)
-
-            # Increment after determining the desired step size
-            if end_date is not None:
-                # Support loading a range of dates
-                self.load_step = end_date - date
-            else:
-                # Defaults to single day load
-                self.load_step = dt.timedelta(days=1)
-            curr = date
-
-        elif fname is not None:
-            # Verify arguments make sense, in context
-            _check_load_arguments_none([yr, doy, end_yr, end_doy, date,
-                                        end_date], raise_error=True)
-
-            # Date will have to be set later by looking at the data
-            self._set_load_parameters(date=None,
-                                      fid=self.files.get_index(fname))
-
-            # Check for loading by file range
-            if stop_fname is not None:
-                # Get index for both files so the delta may be computed
-                idx1 = self.files.get_index(fname)
-                idx2 = self.files.get_index(stop_fname)
-                diff = idx2 - idx1
-                if diff < 0:
-                    estr = ''.join(('`stop_fname` must occur at a later date ',
-                                    'than `fname`. Swapping filename inputs ',
-                                    'will resolve the error.'))
-                    raise ValueError(estr)
-                else:
-                    self.load_step = diff
-            else:
-                # Increment one file at a time
-                self.load_step = 0
-            curr = self._fid.copy()
-
-        elif _check_load_arguments_none([yr, doy, end_yr, end_doy, date,
-                                         end_date, fname, stop_fname]):
-            # Empty call, treat as if all data requested
-            if self.multi_file_day:
-                estr = ''.join(('`load()` is not supported with multi_file_day',
-                                '=True.'))
-                raise ValueError(estr)
-            if self.pad is not None:
-                estr = ' '.join(('`load()` is not supported with data padding',
-                                 'enabled.'))
-                raise ValueError(estr)
-
-            date = self.files.files.index[0]
-            end_date = self.files.files.index[-1] + dt.timedelta(days=1)
-
-            self._set_load_parameters(date=date, fid=None)
-            curr = date
-            self.load_step = end_date - date
-        else:
-            estr = 'Unknown or incomplete input combination.'
-            raise TypeError(estr)
+        curr = self._update_load_parameters(yr=yr, doy=doy, end_yr=end_yr,
+                                            end_doy=end_doy, date=date,
+                                            end_date=end_date, fname=fname,
+                                            stop_fname=stop_fname)
 
         # If `pad` or `multi_file_day` is True, need to load three days/files
         loop_pad = self.pad if self.pad is not None else dt.timedelta(seconds=0)
@@ -3157,12 +3245,10 @@ class Instrument(object):
                     raise ValueError(estr)
             else:
                 # Loading by file
-                wstr = ''.join(('Using a data padding window ',
-                                'when loading by file can produce unexpected ',
-                                'results whenever the padding window ',
-                                'is longer than the range of data in a file. ',
-                                'Improving the breadth of the padding window ',
-                                'is planned for the future.'))
+                wstr = ''.join(('Using a data padding window when loading by ',
+                                'file can produce unexpected results whenever',
+                                ' the padding window is longer than the range',
+                                ' of data in a file.'))
                 gdm.logger.warning(wstr)
 
         if (self.pad is not None) or self.multi_file_day:
@@ -3321,19 +3407,7 @@ class Instrument(object):
         # Ensure data is unique and monotonic. Check occurs after all the data
         # padding loads, or individual load. Thus, it can potentially check
         # issues with padding or with raw data.
-        if not (self.index.is_monotonic_increasing and self.index.is_unique):
-            message = ''
-            if not self.index.is_unique:
-                message = ' '.join((message, 'Loaded data is not unique.'))
-            if not self.index.is_monotonic_increasing:
-                message = ' '.join((message, 'Loaded data is not',
-                                   'monotonically increasing. '))
-            if self.strict_time_flag:
-                raise ValueError(' '.join((message, 'To continue to use data,'
-                                           'set inst.strict_time_flag=False',
-                                           'before loading data')))
-            else:
-                warnings.warn(message, stacklevel=2)
+        self._test_unique_monotonic_increasing()
 
         # Apply the instrument preprocess routine, if data present
         if not self.empty:
@@ -3461,13 +3535,33 @@ class Instrument(object):
                 raise ValueError(msg)
         return
 
-    def download_updated_files(self, **kwargs):
+    def download_updated_files(self, remote_files=None, date_array=None,
+                               start=None, stop=None, check_filenames=True,
+                               **kwargs):
         """Download new files after comparing available remote and local files.
 
         Parameters
         ----------
+        ----------
+        remote_files : pds.Series or NoneType
+            Object containing the remote files that may or may not be present
+            in the locally managed repository. If a Series is provided, its
+            date range superceeds the date kwargs. (default=None)
+        date_array : array-like
+            Array-like of dates covering the range where gaps should be
+            identified or None to try `start` and `stop` (default=None)
+        start : dt.datetime or NoneType
+            Starting time for desired file range or None to use start of
+            local files (default=None)
+        stop : dt.datetime or NoneType
+            Stoppoing time for desired file range or None to use the end of
+            the local file times (default=None)
+        check_filenames : bool
+            If the remote and local files should have the same names, any
+            differences will changes such as a version update (default=True)
         **kwargs : dict
-            Dictionary of keywords that may be options for specific instruments
+            Dictionary of keywords that may be options for specific instruments,
+            when downloading data.
 
         Notes
         -----
@@ -3486,74 +3580,9 @@ class Instrument(object):
         used as the starting and ending times.
 
         """
-
-        # Get list of remote files
-        remote_files = self.remote_file_list()
-        if remote_files is not None and remote_files.empty:
-            gdm.logger.warning(' '.join(('No remote files found. Unable to',
-                                         'download latest data.')))
-            return
-
-        # Get current list of local files
-        self.files.refresh()
-        local_files = self.files.files
-
-        # If there is no way to get a remote file list, get a date array
-        # for the requested times that aren't available locally.  Otherwise,
-        # compare the remote and local file lists.
-        if remote_files is None:
-            # Get an array of the desired dates
-            if 'date_array' in kwargs.keys():
-                new_dates = kwargs['date_array']
-            elif 'start' in kwargs.keys():
-                if 'stop' in kwargs.keys():
-                    stop = kwargs['stop']
-                else:
-                    stop = kwargs['start'] + dt.timedelta(days=1)
-
-                new_dates = pds.date_range(kwargs['start'], stop, freq='1D')
-            else:
-                new_dates = pds.date_range(local_files.index[0],
-                                           local_files.index[-1], freq='1D')
-
-            # Provide updating information
-            gdm.logger.info(
-                ' '.join(['No remote file listing method, looking for file',
-                          'gaps between',
-                          '{:} and'.format(new_dates[0].strftime('%d %b %Y')),
-                          '{:}'.format(new_dates[-1].strftime('%d %b %Y')),
-                          '(inclusive).']))
-
-            # Determine which dates are missing
-            missing_inds = [i for i, req_dates in enumerate(new_dates)
-                            if req_dates not in local_files.index]
-
-            # Extract only the missing dates
-            new_dates = new_dates[missing_inds]
-            gdm.logger.info(' '.join(('Found {:} days'.format(len(new_dates)),
-                                      'with new files.')))
-        else:
-            # Compare local and remote files. First look for dates that are in
-            # remote but not in local. Provide updating information.
-            gdm.logger.info(' '.join(['A remote file listing method exists,',
-                                      'looking for updated files and gaps at',
-                                      'all times.']))
-
-            new_dates = []
-            for date in remote_files.index:
-                if date not in local_files:
-                    new_dates.append(date)
-
-            # Now compare filenames between common dates as it may be a new
-            # version or revision.  This will have a problem with filenames
-            # that are faking daily data from monthly.
-            for date in local_files.index:
-                if date in remote_files.index:
-                    if remote_files[date] != local_files[date]:
-                        new_dates.append(date)
-            new_dates = np.sort(new_dates)
-            gdm.logger.info(' '.join(('Found {:} days'.format(len(new_dates)),
-                                      'with new or updated files.')))
+        # Get the dates for which new files are available and desired
+        new_dates = self.identify_data_gap(remote_files, date_array,
+                                           start, stop, check_filenames)
 
         if len(new_dates) > 0:
             # Update download kwargs to include new `date_array` value
@@ -3668,6 +3697,102 @@ class Instrument(object):
             gdm.logger.warning('Requested download over an empty date range.')
 
         return
+
+    def identify_data_gap(self, remote_files=None, date_array=None,
+                          start=None, stop=None, check_filenames=True):
+        """Identify any gaps in locally managed data files.
+
+        Parameters
+        ----------
+        remote_files : pds.Series or NoneType
+            Object containing the remote files that may or may not be present
+            in the locally managed repository. If a Series is provided, its
+            date range superceeds the date kwargs. (default=None)
+        date_array : array-like
+            Array-like of dates covering the range where gaps should be
+            identified or None to try `start` and `stop` (default=None)
+        start : dt.datetime or NoneType
+            Starting time for desired file range or None to use start of
+            local files (default=None)
+        stop : dt.datetime or NoneType
+            Stoppoing time for desired file range or None to use the end of
+            the local file times (default=None)
+        check_filenames : bool
+            If the remote and local files should have the same names, any
+            differences will changes such as a version update (default=True)
+
+        Returns
+        -------
+        new_dates : list
+            List of dates where remote files exist and are not present in the
+            locally managed files.
+
+        """
+        # Get list of remote files, if needed
+        if remote_files is None:
+            if date_array is not None:
+                start = date_array[0]
+                stop = date_array[-1]
+            remote_files = self.remote_file_list(start=start, stop=stop)
+
+        # Check that remote files were found
+        if remote_files is not None and remote_files.empty:
+            gdm.logger.warning(' '.join(('No remote files found. Unable to',
+                                         'download latest data.')))
+            return
+
+        # Get current list of local files
+        self.files.refresh()
+        local_files = self.files.files
+
+        # If there is no way to get a remote file list, get a date array
+        # for the requested times that aren't available locally.  Otherwise,
+        # compare the remote and local file lists.
+        if remote_files is None:
+            # Get an array of the desired dates
+            if date_array is not None:
+                new_dates = date_array
+            else:
+                if start is None:
+                    start = local_files.index[0]
+
+                if stop is None:
+                    stop = local_files.index[-1]
+
+                new_dates = pds.date_range(start, stop, freq='1D')
+
+            # Provide updating information
+            gdm.logger.info(
+                ' '.join(['No remote file listing method, looking for file',
+                          'gaps between',
+                          '{:} and'.format(new_dates[0].strftime('%d %b %Y')),
+                          '{:}'.format(new_dates[-1].strftime('%d %b %Y')),
+                          '(inclusive).']))
+
+            # Determine which dates are missing
+            missing_inds = [i for i, req_dates in enumerate(new_dates)
+                            if req_dates not in local_files.index]
+
+            # Extract only the missing dates
+            new_dates = new_dates[missing_inds]
+            gdm.logger.info(' '.join(('Found {:} days'.format(len(new_dates)),
+                                      'with new files.')))
+        else:
+            # Compare local and remote files. First look for dates that are in
+            # remote but not in local. Provide updating information.
+            gdm.logger.info(' '.join(['A remote file listing method exists,',
+                                      'looking for updated files and gaps at',
+                                      'all times.']))
+
+            new_dates = np.sort([
+                date for date in remote_files.index if date not in local_files
+                or (check_filenames and (remote_files[date]
+                                         != local_files[date]))])
+
+            gdm.logger.info(' '.join(('Found {:} days'.format(len(new_dates)),
+                                      'with new or updated files.')))
+
+        return new_dates
 
     def to_netcdf4(self, fname, base_instrument=None, unit_label='units',
                    name_label='name', zlib=False, complevel=4, shuffle=True,
