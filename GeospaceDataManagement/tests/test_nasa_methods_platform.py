@@ -219,7 +219,7 @@ class TestMAVENMethods(TestTIMEDMethods):
 
     def setup_method(self):
         """Set up the unit test environment for each method."""
-        self.names = ['insitu_kp', 'mag', 'sep']
+        self.names = ['insitukp', 'mag', 'sep']
         self.module = nasa_methods.maven
         self.platform_str = '(MAVEN)'
         return
