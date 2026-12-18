@@ -145,8 +145,8 @@ def load(fnames, tag='', inst_id=''):
 
 
 # Use the general gdm routine to list files.
-fname = 'ivmL2m_C2{id}.{{year:04d}}.{{day:03d}}.??_????.{{version:04d}}_nc'
-supported_tags = {inst_id: {'': fname.format(id=inst_id.upper())}
+fname = 'ivmL2m_C2{instid}.{{year:04d}}.{{day:03d}}.??_????.{{version:04d}}_nc'
+supported_tags = {inst_id: {'': fname.format(instid=inst_id.upper())}
                   for inst_id in inst_ids.keys()}
 list_files = functools.partial(general.list_files,
                                supported_tags=supported_tags)
@@ -154,8 +154,8 @@ list_files = functools.partial(general.list_files,
 # Use general CDAAC routine for downloading.
 download_tags = {
     inst_id: {'': {
-        'remote_dir': 'gnss-ro/cosmic2/postProc/level2/{year:4d}/{day:03d}/',
-        'tar_name': 'ivmL2m_postProc_{year:4d}_{day:03d}.tar.gz',
+        'remote_dir': 'gnss-ro/cosmic2/rapid/level2/{year:4d}/{day:03d}/',
+        'tar_name': 'ivmL2m_rapid_{year:4d}_{day:03d}.tar.gz',
         'fname': supported_tags[inst_id]['']}}
     for inst_id in inst_ids.keys()}
 download = functools.partial(cdaac.download, supported_tags=download_tags)
