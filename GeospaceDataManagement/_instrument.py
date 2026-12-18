@@ -1532,7 +1532,7 @@ class Instrument(object):
         return
 
     def _concat_data(self, new_data, fill_label='fill_val', **kwargs):
-        """Standard method for concatonating Datasets.
+        """Concatonate Datasets using the standard method.
 
         Parameters
         ----------
@@ -1544,8 +1544,8 @@ class Instrument(object):
             Optional keyword arguments passed to xr.concat
 
         """
-        # There is no custom concat function, use the gdm standard method.
-        # Start by ensuring the dimensions are equal
+        # There is no custom concat function, use the GeospaceDataManagement
+        # standard method. Start by ensuring the dimensions are equal.
         equal_dims = True
         idat = 0
         while idat < len(new_data) - 1 and equal_dims:
