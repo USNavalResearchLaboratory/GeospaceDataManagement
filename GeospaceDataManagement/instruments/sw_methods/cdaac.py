@@ -250,7 +250,7 @@ def load_cosmic_files(files, tag=None, inst_id=None, coords=None):
     return output
 
 
-def add_comsic_time_index(data, tag, level, epoch_name='time'):
+def add_cosmic_time_index(data, tag, level, epoch_name='time'):
     """Add a datetime index for the COSMIC data to a dataset.
 
     Parameters
@@ -263,6 +263,11 @@ def add_comsic_time_index(data, tag, level, epoch_name='time'):
         String indicating COSMIC processing level
     epoch_name : str
         Desired epoch name for the time index (default='time')
+
+    Returns
+    -------
+    data : xr.Dataset
+        COSMIC data with updated dimensions
 
     """
     # Create datetime index.
@@ -308,12 +313,14 @@ def add_comsic_time_index(data, tag, level, epoch_name='time'):
         # scnlv1 files already have a 2D time variable, it is a conflict.
         data = data.rename({epoch_name: 'profile_time'})
 
-    # Add the time index to the data
-    data[epoch_name] = time_index
+    # Add the time index to the data, using the correct dimension
+    time_dim = [key for key in data.sizes if data.sizes[key] == len(time_index)]
+    data = data.rename({time_dim[0]: epoch_name})
+    data[epoch_name] = ((epoch_name), time_index)
 
     # Ensure time is increasing.
     data = data.sortby(epoch_name)
-    return
+    return data
 
 
 def bin_cosmic_by_alt(data, altitude_bin, altitude_bin_num=300):
@@ -452,13 +459,18 @@ def add_cosmic_metadata(fnames, data, unit_label='units', name_label='name',
             for dattr in ncattrs_list:
                 data[dattr].attrs.update({unit_label: '', name_label: dattr})
 
+            # Save meta data for each variable
             for key in fdata.variables.keys():
-                # Save meta data for each variable
+                # We don't need to save time meta-data, and this data
+                # set may not have renamed it 'profile_time'
                 var = 'profile_time' if key == 'time' else key
-                for label in [unit_label, name_label, fill_label]:
-                    if label in fdata.variables[key].ncattrs():
-                        data[var].attrs[label] = getattr(fdata.variables[key],
-                                                         label)
+
+                if var in fdata.variables.keys():
+                    # Save the desired meta data, if present
+                    for label in [unit_label, name_label, fill_label]:
+                        if label in fdata.variables[key].ncattrs():
+                            data[var].attrs[label] = getattr(
+                                fdata.variables[key], label)
 
             repeat = False
         except RuntimeError:

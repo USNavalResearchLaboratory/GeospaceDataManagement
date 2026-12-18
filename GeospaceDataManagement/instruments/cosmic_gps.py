@@ -386,8 +386,9 @@ def load(fnames, tag='', inst_id='', altitude_bin=None, altitude_bin_num=300):
                                          coords=coords)
 
         # Create and add the datetime index.
-        cdaac.add_comsic_time_index(output, tag, tag_translation[tag]['level'],
-                                    epoch_name='time')
+        output = cdaac.add_cosmic_time_index(output, tag,
+                                             tag_translation[tag]['level'],
+                                             epoch_name='time')
 
         # Set up coordinates, depending upon file type.
         coord_labels = coord_translation[tag]
