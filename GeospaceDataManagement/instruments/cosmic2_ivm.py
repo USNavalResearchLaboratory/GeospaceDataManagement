@@ -72,7 +72,7 @@ directory_format = os.path.join('{platform}', '{name}', '{tag}')
 # ----------------------------------------------------------------------------
 # Instrument test attributes
 
-_test_dates = {inst_id: {'': dt.datetime(2024, 1, 1)}
+_test_dates = {inst_id: {'': dt.datetime(2024, 1, 2)}
                for inst_id in inst_ids.keys()}
 _clean_warn = {
     inst_id: {tag:
