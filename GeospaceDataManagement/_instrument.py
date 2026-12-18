@@ -440,8 +440,7 @@ class Instrument(object):
         in_kwargs = dict()
 
         for sort_key in self.kwargs.keys():
-            for meth_key in self.kwargs[sort_key]:
-                in_kwargs[meth_key] = self.kwargs[sort_key][meth_key]
+            in_kwargs.update(self.kwargs[sort_key])
 
         # Get the `inst_module` string
         if self.inst_module is None:
@@ -1488,10 +1487,8 @@ class Instrument(object):
                     raise ValueError(estr)
 
                 # Set the custom kwargs
-                cust_kwargs = dict()
-                for ckey in cust.keys():
-                    if ckey != req_key:
-                        cust_kwargs[ckey] = cust[ckey]
+                cust_kwargs = {ckey: cust[ckey] for ckey in cust.keys()
+                               if ckey != req_key}
 
                 # Inputs have been checked, add to Instrument object.
                 self.custom_attach(cust['function'], **cust_kwargs)
@@ -2530,7 +2527,7 @@ class Instrument(object):
             # Retrieve the sorting function and apply it to the data
             data = getattr(data, sort_method)(*sort_args)
 
-        return
+        return data
 
     def _increment_load_track(self, curr):
         """Increment the loading track based on load type.
@@ -3000,9 +2997,8 @@ class Instrument(object):
 
         """
         # Add any concat_data kwargs
-        for ckey in self.kwargs['concat_data'].keys():
-            if ckey not in kwargs.keys():
-                kwargs[ckey] = self.kwargs['concat_data'][ckey]
+        kwargs.update((ckey, self.kwargs['concat_data'][ckey]) for ckey in set(
+            self.kwargs['concat_data']).difference(kwargs))
 
         if 'data_vars' not in kwargs.keys():
             kwargs['data_vars'] = 'all'
@@ -3440,12 +3436,10 @@ class Instrument(object):
             warnings.warn(estr, UserWarning, stacklevel=2)
             return
 
-        # Add the load kwargs from initialization those provided on input
-        for lkey in self.kwargs['load'].keys():
-            # Only use the initialized kwargs if a request hasn't been
-            # made to alter it in the method call
-            if lkey not in kwargs.keys():
-                kwargs[lkey] = self.kwargs['load'][lkey]
+        # Add the load kwargs from initialization those provided on input. Do
+        # not update any of the existing kwargs
+        kwargs.update((lkey, self.kwargs['load'][lkey]) for lkey in set(
+            self.kwargs['load']).difference(kwargs))
 
         # Set options used by loading routine based upon user input
         curr = self._update_load_parameters(yr=yr, doy=doy, end_yr=end_yr,
@@ -3463,10 +3457,7 @@ class Instrument(object):
 
         # If loading by file and there is data, set the yr, doy, and date
         if not self._load_by_date and not self.empty:
-            if self.pad is not None:
-                temp = first_time
-            else:
-                temp = self.index[0]
+            temp = first_time if self.pad is not None else self.index[0]
             self.date = dt.datetime(temp.year, temp.month, temp.day)
             self.yr, self.doy = gdm.utils.time.getyrdoy(self.date)
 
@@ -3535,10 +3526,9 @@ class Instrument(object):
         # Add the user-supplied kwargs
         rtn_key = 'list_remote_files'
         if rtn_key in self.kwargs.keys():
-            for user_key in self.kwargs[rtn_key].keys():
-                # Don't overwrite kwargs supplied directly to this routine
-                if user_key not in kwargs.keys():
-                    kwargs[user_key] = self.kwargs[rtn_key][user_key]
+            # Don't overwrite kwargs supplied directly to this routine
+            kwargs.update((rkey, self.kwargs[rtn_key][rkey]) for rkey in set(
+                self.kwargs[rtn_key]).difference(kwargs))
 
         # Return the function call
         return self._list_remote_files_rtn(self.tag, self.inst_id, **kwargs)
@@ -3734,9 +3724,8 @@ class Instrument(object):
         kwargs.update({'tag': self.tag, 'inst_id': self.inst_id,
                        'data_path': self.files.data_path,
                        'mock_download_dir': mock_download_dir})
-        for kwarg in self.kwargs['download']:
-            if kwarg not in kwargs:
-                kwargs[kwarg] = self.kwargs['download'][kwarg]
+        kwargs.update((kwarg, self.kwargs['download'][kwarg]) for kwarg in set(
+            self.kwargs['download']).difference(kwargs))
 
         # Download the data, if enough data is requested
         if len(date_array) > 0:
