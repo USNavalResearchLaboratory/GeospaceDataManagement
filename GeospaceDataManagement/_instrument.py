@@ -3238,7 +3238,7 @@ class Instrument(object):
         # Check for consistency between loading range and data padding, if any
         if self.pad is not None:
             if self._load_by_date:
-                if date + self.load_step < date + loop_pad:
+                if curr + self.load_step < curr + loop_pad:
                     estr = ''.join(('Data padding window must be shorter than ',
                                     'data loading window. Load a greater ',
                                     'range of data or shorten the padding.'))
