@@ -53,7 +53,7 @@ class TestACEMethods(object):
 
     def test_references_bad_name(self):
         """Test the references raise an informative error for bad instrument."""
-        with pytest.raises(KeyError) as kerr:
+        with pytest.raises(KeyError):
             sw_ace.refs['ace']
         return
 
