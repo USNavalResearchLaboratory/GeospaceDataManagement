@@ -1531,6 +1531,42 @@ class Instrument(object):
                                       repr(missing)]))
         return
 
+    def _concat_data(self, new_data, fill_label='fill_val', **kwargs):
+        """Standard method for concatonating Datasets.
+
+        Parameters
+        ----------
+        new_data : xarray.Dataset or list-like of such objects
+            New data objects to be concatonated
+        fill_label : str
+            Meta data label for fill values (default='fill_val')
+        **kwargs : dict
+            Optional keyword arguments passed to xr.concat
+
+        """
+        # There is no custom concat function, use the gdm standard method.
+        # Start by ensuring the dimensions are equal
+        equal_dims = True
+        idat = 0
+        while idat < len(new_data) - 1 and equal_dims:
+            if new_data[idat].sizes != new_data[idat + 1].sizes:
+                equal_dims = False
+            idat += 1
+
+        if not equal_dims:
+            # Update the dimensions, padding data where necessary
+            new_data = gdm.utils.coords.expand_xarray_dims(
+                new_data, exclude_dims=[self.index.name],
+                fill_label=fill_label)
+
+        # Specify the dimension, if not otherwise specified
+        if 'dim' not in kwargs:
+            kwargs['dim'] = self.index.name
+
+        # Assign the concatenated data to the instrument
+        self.data = xr.concat(new_data, **kwargs)
+        return
+
     def _load_data(self, date=None, fid=None, inc=None, load_kwargs=None):
         """Load data for an instrument on given date or filename index.
 
@@ -1550,7 +1586,7 @@ class Instrument(object):
         Returns
         -------
         data : pds.DataFrame or xr.Dataset
-            gdm data
+            Data, optionally with meta data
 
         Raises
         ------
@@ -1567,6 +1603,7 @@ class Instrument(object):
 
         date = gdm.utils.time.filter_datetime_input(date)
 
+        # Get the filenames that should be loaded
         if fid is not None:
             # Get filename based off of index value. Inclusive loading on
             # filenames per construction below.
@@ -1576,6 +1613,7 @@ class Instrument(object):
         else:
             raise ValueError('Must supply either a date or file id number.')
 
+        # If there are files to load, do it here
         if len(fname) > 0:
             load_fname = [os.path.join(self.files.data_path, f) for f in fname]
             try:
@@ -1585,15 +1623,43 @@ class Instrument(object):
             except pds.errors.OutOfBoundsDatetime:
                 bad_datetime = True
                 data = self._null_data.copy()
-
         else:
             bad_datetime = False
             data = self._null_data.copy()
 
+        # Check the loaded data and ensure it is the correct type
+        data = self._check_loaded_data(data, fname, date, bad_datetime)
+        return data
+
+    def _check_loaded_data(self, data, fname, date, bad_datetime):
+        """Check the data type after it is loaded.
+
+        Parameters
+        ----------
+        data : pds.DataFrame or xr.Dataset
+            Data, optionally with meta data
+        fname : pds.DataFrame
+            DataFrame of filenames
+        date : dt.datetime or NoneType
+            File date (default=None)
+        bad_datetime : bool
+            Flag indicating whether or not the timestamps are good
+
+        Returns
+        -------
+        data : xr.Dataset
+            Data, optionally with meta data
+
+        Raises
+        ------
+        TypeError
+            If the loaded data cannot be coerced into the desired type
+
+        """
+        # Initialize the logging output string
         output_str = '{platform} {name} {tag} {inst_id}'
-        output_str = output_str.format(platform=self.platform,
-                                       name=self.name, tag=self.tag,
-                                       inst_id=self.inst_id)
+        output_str = output_str.format(platform=self.platform, name=self.name,
+                                       tag=self.tag, inst_id=self.inst_id)
 
         # Check that data are the data types we expect
         if not isinstance(data, self._data_library) and hasattr(
@@ -1704,6 +1770,177 @@ class Instrument(object):
             load_data_kwargs['fid'] = self._fid - self.load_step - 1
 
         return self._load_data(**load_data_kwargs)
+
+    def _next_date(self, verify_pad=False):
+        """Iterate forward through the data loaded in Instrument object by date.
+
+        Parameters
+        ----------
+        verify_pad : bool
+            Passed to `self.load()`. If True, then padded data within
+            the load method will be retained. (default=False)
+
+        Notes
+        -----
+        If there were no previous calls to load then the first day will be
+        loaded. The bounds of iteration are set by the `bounds` attribute.
+
+        """
+        if self.date is not None:
+            # Data is already loaded in `.data`
+            idx, = np.where(self.date == self._iter_list)
+            if len(idx) == 0:
+                estr = ''.join(('Unable to find loaded date in the supported ',
+                                'iteration list. Please check the Instrument ',
+                                'bounds, `self.bounds` for supported iteration',
+                                'ranges.'))
+                raise StopIteration(estr)
+            elif idx[-1] >= len(self._iter_list) - 1:
+                # Gone too far!
+                raise StopIteration('Outside the set date boundaries.')
+            else:
+                # Not going past the last day, safe to move forward
+                date = self._iter_list[idx[0] + 1]
+                end_date = date + self._iter_width
+        else:
+            # No data currently loaded, start at the beginning
+            date = self._iter_list[0]
+            end_date = date + self._iter_width
+
+        # Perform load
+        self.load(date=date, end_date=end_date, verifyPad=verify_pad)
+        return
+
+    def _next_file(self, verify_pad=False):
+        """Iterate forward through the data loaded in Instrument object by file.
+
+        Parameters
+        ----------
+        verify_pad : bool
+            Passed to `self.load()`. If True, then padded data within
+            the load method will be retained. (default=False)
+
+        Notes
+        -----
+        If there were no previous calls to load then the first file will be
+        loaded. The bounds of iteration are set by the `bounds` attribute.
+
+        """
+        if self._fid is not None:
+            # Data already loaded in `.data`. Step size is always accounted
+            # for in the list of files. Get location of current file in
+            # iteration list.
+            idx = None
+            fname = self.files[self._fid]
+            for i, name in enumerate(self._iter_list):
+                if name == fname:
+                    idx = i
+                    break
+
+            if idx is None:
+                estr = ''.join(('Unable to find loaded filename in the ',
+                                'supported iteration list. Please check the ',
+                                'Instrument bounds, `self.bounds` for ',
+                                'supported iteration ranges.'))
+                raise StopIteration(estr)
+            elif idx >= len(self._iter_list) - 1:
+                raise StopIteration('Outside the set file boundaries.')
+
+            fname = self._iter_list[idx + 1]
+        else:
+            # No data loaded yet, start with the first file
+            fname = self._iter_list[0]
+
+        # Get location for second file. Note a width of 1 loads single file.
+        # Load range of files.
+        nfid = self.files.get_index(fname) + self._iter_width - 1
+        self.load(fname=fname, stop_fname=self.files[nfid],
+                  verifyPad=verify_pad)
+        return
+
+    def _prev_date(self, verify_pad=False):
+        """Iterate backwards through the data in Instrument object by date.
+
+        Parameters
+        ----------
+        verify_pad : bool
+            Passed to `self.load()`. If True, then padded data within
+            the load method will be retained. (default=False)
+
+        Notes
+        -----
+        If there were no previous calls to load then the first day will be
+        loaded. Bounds of iteration and iteration type are set by `self.bounds`.
+
+        """
+        if self.date is not None:
+            # Some data has already been loaded in `self.data`
+            idx, = np.where(self._iter_list == self.date)
+            if len(idx) == 0:
+                estr = ''.join(('Unable to find loaded date in the supported ',
+                                'iteration list. Please check the Instrument ',
+                                'bounds, `self.bounds` for supported iteration',
+                                'ranges.'))
+                raise StopIteration(estr)
+            elif idx[0] == 0:
+                # We have gone too far!
+                raise StopIteration('Outside the set date boundaries.')
+            else:
+                # Not on first day, safe to move backward
+                date = self._iter_list[idx[0] - 1]
+                end_date = self._iter_list[idx[0] - 1] + self._iter_width
+                self.load(date=date, end_date=end_date, verifyPad=verify_pad)
+        else:
+            # No data currently loaded, start at the end
+            end_date = self._iter_list[-1] + self._iter_width
+            date = self._iter_list[-1]
+            self.load(date=date, end_date=end_date, verifyPad=verify_pad)
+
+        return
+
+    def _prev_file(self, verify_pad=False):
+        """Iterate backwards through the data in Instrument object by file.
+
+        Parameters
+        ----------
+        verify_pad : bool
+            Passed to `self.load()`. If True, then padded data within
+            the load method will be retained. (default=False)
+
+        Notes
+        -----
+        If there were no previous calls to load then the first file will be
+        loaded. Bounds of iteration and iteration type are set by `self.bounds`.
+
+        """
+        if self._fid is not None:
+            # Find location of the desired file, recall that step size is
+            # already accounted for when createing the iteration file list
+            idx = None
+            fname = self.files[self._fid]
+            for i, name in enumerate(self._iter_list):
+                if name == fname:
+                    idx = i
+                    break
+
+            if idx is None:
+                estr = ''.join(('Unable to find loaded filename in the ',
+                                'supported iteration list. Please check the ',
+                                'Instrument bounds, `self.bounds` for',
+                                ' supported iteration ranges.'))
+                raise StopIteration(estr)
+            elif idx == 0:
+                raise StopIteration('Outside the set file boundaries.')
+
+            fname = self._iter_list[idx - 1]
+        else:
+            fname = self._iter_list[-1]
+
+        nfid = self.files.get_index(fname) + self._iter_width - 1
+        self.load(fname=fname, stop_fname=self.files[nfid],
+                  verifyPad=verify_pad)
+
+        return
 
     def _set_load_parameters(self, date=None, fid=None):
         """Set the necesssary load attributes.
@@ -1840,6 +2077,67 @@ class Instrument(object):
 
         return data, data_type, datetime_flag
 
+    def _get_file_freq(self):
+        """Calculate the desired file frequency based on the index."""
+        # Start with the default
+        file_freq = '1D'
+
+        # If a file frequency is specified, try and use that instead
+        if hasattr(self.files.files.index, "freqstr"):
+            if self.files.files.index.freqstr is None:
+                if len(self.files.files.index) > 1:
+                    # The frequency needs to be calculated
+                    file_freq = gdm.utils.time.calc_freq(
+                        self.files.files.index)
+            else:
+                # Update using a valid frequency string
+                file_freq = self.files.files.index.freqstr
+
+            # Force minimum file frequency to be 1D
+            common_dt = pds.to_datetime("2000-01-01")
+            min_freq_dt = common_dt + pds.tseries.frequencies.to_offset('1D')
+            file_freq_dt = common_dt + pds.tseries.frequencies.to_offset(
+                file_freq)
+            if file_freq_dt < min_freq_dt:
+                file_freq = '1D'
+
+        return file_freq
+
+    def _set_bounds_no_times(self, file_freq):
+        """Set the bounds attributes without any time constraints.
+
+        Parameters
+        ----------
+        file_freq : str
+            String in pandas format specifying the file frequency.
+
+        """
+        # Set default using first and last file date
+        self._iter_start = [self.files.start_date]
+        self._iter_stop = [self.files.stop_date]
+        self._iter_type = 'date'
+
+        # Set the hidden iteration parameters if not specified
+        if self._iter_step is None:
+            self._iter_step = file_freq
+
+        if self._iter_width is None:
+            self._iter_width = pds.tseries.frequencies.to_offset(file_freq)
+
+        if self._iter_start[0] is not None:
+            # There are files. Use those dates.
+            ustops = [istop - self._iter_width
+                      + pds.tseries.frequencies.to_offset(self._iter_step)
+                      for istop in self._iter_stop]
+            ufreq = self._iter_step
+            self._iter_list = gdm.utils.time.create_date_range(
+                self._iter_start, ustops, freq=ufreq)
+        else:
+            # Instrument has no files
+            self._iter_list = []
+
+        return
+
     # -----------------------------------------------------------------------
     # Define all accessible methods
 
@@ -1922,48 +2220,30 @@ class Instrument(object):
     def bounds(self, value=None):
         # Set the bounds property.  See property docstring for details.
 
+        # Initalize to the defaults
         if value is None:
-            # User wants defaults
             value = (None, None, None, None)
 
+        # Ensure the correct number of inputs are provided
         if len(value) < 2:
             raise ValueError(' '.join(('Must supply both a start and stop',
                                        'date/file. Supply None if you want the',
                                        'first/last possible.')))
-        elif len(value) == 2:
+        if len(value) > 4:
+            raise ValueError('Too many input arguments.')
+
+        # Assign the values to the desired attributes
+        if len(value) == 2:
             # Includes start and stop only
             self._iter_step = None
             self._iter_width = None
-        elif len(value) == 3:
-            # Also includes step size
-            self._iter_step = value[2]
-            self._iter_width = None
-        elif len(value) == 4:
-            # Also includes loading window (data width)
-            self._iter_step = value[2]
-            self._iter_width = value[3]
         else:
-            raise ValueError('Too many input arguments.')
+            # Also includes step size and loading window (data width)
+            self._iter_step = value[2]
+            self._iter_width = value[3] if len(value) == 4 else None
 
         # Determine the value of the file frequency
-        if hasattr(self.files.files.index, "freqstr"):
-            file_freq = self.files.files.index.freqstr
-            if file_freq is None:
-                if len(self.files.files.index) > 1:
-                    # The frequency needs to be calculated
-                    file_freq = gdm.utils.time.calc_freq(
-                        self.files.files.index)
-                else:
-                    file_freq = '1D'  # This is the gdm default
-        else:
-            file_freq = '1D'  # This is the gdm default
-
-        # Force minimum file frequency to be 1D
-        common_dt = pds.to_datetime("2000-01-01")
-        min_freq_dt = common_dt + pds.tseries.frequencies.to_offset('1D')
-        file_freq_dt = common_dt + pds.tseries.frequencies.to_offset(file_freq)
-        if file_freq_dt < min_freq_dt:
-            file_freq = '1D'
+        file_freq = self._get_file_freq()
 
         # Pull out start and stop times now that other optional items have
         # been checked out.
@@ -1971,29 +2251,7 @@ class Instrument(object):
         stop = value[1]
 
         if (start is None) and (stop is None):
-            # Set default using first and last file date
-            self._iter_start = [self.files.start_date]
-            self._iter_stop = [self.files.stop_date]
-            self._iter_type = 'date'
-
-            # Set the hidden iteration parameters if not specified
-            if self._iter_step is None:
-                self._iter_step = file_freq
-
-            if self._iter_width is None:
-                self._iter_width = pds.tseries.frequencies.to_offset(file_freq)
-
-            if self._iter_start[0] is not None:
-                # There are files. Use those dates.
-                ustops = [istop - self._iter_width
-                          + pds.tseries.frequencies.to_offset(self._iter_step)
-                          for istop in self._iter_stop]
-                ufreq = self._iter_step
-                self._iter_list = gdm.utils.time.create_date_range(
-                    self._iter_start, ustops, freq=ufreq)
-            else:
-                # Instrument has no files
-                self._iter_list = []
+            self._set_bounds_no_times(file_freq)
         else:
             # User provided some inputs, ensure always a 1D list
             starts = gdm.utils.listify(start)
@@ -2246,7 +2504,7 @@ class Instrument(object):
         fill_label : str
             Meta data label for fill values (default='fill_val')
         **kwargs : dict
-            Optional keyword arguments passed to pds.concat or xr.concat
+            Optional keyword arguments passed to xr.concat
 
         Notes
         -----
@@ -2273,36 +2531,17 @@ class Instrument(object):
         if not isinstance(new_data, list):
             new_data = [new_data]
 
-        if include is None:
-            if prepend:
-                new_data.append(self.data)
-            else:
-                new_data.insert(0, self.data)
+        if include is None and prepend:
+            new_data.append(self.data)
         else:
+            if include is None:
+                include = 0
+
             new_data.insert(include, self.data)
 
         if self._concat_data_rtn.__name__.find('_pass_method') == 0:
             # There is no custom concat function, use the gdm standard method.
-            # Start by ensuring the dimensions are equal
-            equal_dims = True
-            idat = 0
-            while idat < len(new_data) - 1 and equal_dims:
-                if new_data[idat].sizes != new_data[idat + 1].sizes:
-                    equal_dims = False
-                idat += 1
-
-            if not equal_dims:
-                # Update the dimensions, padding data where necessary
-                new_data = gdm.utils.coords.expand_xarray_dims(
-                    new_data, exclude_dims=[self.index.name],
-                    fill_label=fill_label)
-
-            # Specify the dimension, if not otherwise specified
-            if 'dim' not in kwargs:
-                kwargs['dim'] = self.index.name
-
-            # Assign the concatenated data to the instrument
-            self.data = xr.concat(new_data, **kwargs)
+            self._concat_data(new_data, fill_label=fill_label, **kwargs)
         else:
             self._concat_data_rtn(new_data, **kwargs)
 
@@ -2482,93 +2721,44 @@ class Instrument(object):
     def next(self, verifyPad=False):
         """Iterate forward through the data loaded in Instrument object.
 
-        Bounds of iteration and iteration type (day/file) are set by
-        `bounds` attribute.
-
         Parameters
         ----------
         verifyPad : bool
             Passed to `self.load()`. If True, then padded data within
             the load method will be retained. (default=False)
+
+        Raises
+        ------
+        ValueError
+            If `self._iter_type` specifies and unknown iteration method.
 
         Notes
         -----
         If there were no previous calls to load then the
         first day(default)/file will be loaded.
 
+        Bounds of iteration and iteration type (day/file) are set by
+        `bounds` attribute.
+
         """
 
         # Make sure we can iterate
         if len(self._iter_list) == 0:
             # Nothing to potentially iterate over
-            raise StopIteration(''.join(('File list is empty. ',
-                                         'Nothing to be done.')))
+            raise StopIteration('File list is empty. Nothing to be done.')
 
         if self._iter_type == 'date':
-            if self.date is not None:
-                # Data is already loaded in `.data`
-                idx, = np.where(self.date == self._iter_list)
-                if len(idx) == 0:
-                    estr = ''.join(('Unable to find loaded date ',
-                                    'in the supported iteration list. ',
-                                    'Please check the Instrument bounds, ',
-                                    '`self.bounds` for supported iteration',
-                                    'ranges.'))
-                    raise StopIteration(estr)
-                elif idx[-1] >= len(self._iter_list) - 1:
-                    # Gone too far!
-                    raise StopIteration('Outside the set date boundaries.')
-                else:
-                    # Not going past the last day, safe to move forward
-                    date = self._iter_list[idx[0] + 1]
-                    end_date = date + self._iter_width
-            else:
-                # No data currently loaded, start at the beginning
-                date = self._iter_list[0]
-                end_date = date + self._iter_width
-
-            # Perform load
-            self.load(date=date, end_date=end_date, verifyPad=verifyPad)
-
+            self._next_date(verify_pad=verifyPad)
         elif self._iter_type == 'file':
-            if self._fid is not None:
-                # Data already loaded in `.data`. Step size is always accounted
-                # for in the list of files. Get location of current file in
-                # iteration list.
-                idx = None
-                fname = self.files[self._fid]
-                for i, name in enumerate(self._iter_list):
-                    if name == fname:
-                        idx = i
-                        break
-
-                if idx is None:
-                    estr = ''.join(('Unable to find loaded filename in the ',
-                                    'supported iteration list. Please check ',
-                                    'the Instrument bounds, `self.bounds` for',
-                                    ' supported iteration ranges.'))
-                    raise StopIteration(estr)
-                elif idx >= len(self._iter_list) - 1:
-                    raise StopIteration('Outside the set file boundaries.')
-
-                fname = self._iter_list[idx + 1]
-            else:
-                # No data loaded yet, start with the first file
-                fname = self._iter_list[0]
-
-            # Get location for second file. Note a width of 1 loads single file.
-            # Load range of files.
-            nfid = self.files.get_index(fname) + self._iter_width - 1
-            self.load(fname=fname, stop_fname=self.files[nfid],
-                      verifyPad=verifyPad)
+            self._next_file(verify_pad=verifyPad)
+        else:
+            raise ValueError('unknown iteration method: {:}'.format(
+                self._iter_type))
 
         return
 
     def prev(self, verifyPad=False):
         """Iterate backwards through the data in Instrument object.
-
-        Bounds of iteration and iteration type (day/file)
-        are set by `bounds` attribute.
 
         Parameters
         ----------
@@ -2576,70 +2766,30 @@ class Instrument(object):
             Passed to `self.load()`. If True, then padded data within
             the load method will be retained. (default=False)
 
+        Raises
+        ------
+        ValueError
+            If `self._iter_type` specifies and unknown iteration method.
+
         Notes
         -----
         If there were no previous calls to load then the first day (default) or
-        file will be loaded.
+        file will be loaded. Bounds of iteration and iteration type (day/file)
+        are set by `bounds` attribute.
 
         """
         # Make sure we can iterate
         if len(self._iter_list) == 0:
             # Nothing to potentially iterate over
-            raise StopIteration(''.join(('File list is empty. ',
-                                         'Nothing to be done.')))
+            raise StopIteration('File list is empty. Nothing to be done.')
 
         if self._iter_type == 'date':
-            if self.date is not None:
-                # Some data has already been loaded in `self.data`
-                idx, = np.where(self._iter_list == self.date)
-                if len(idx) == 0:
-                    estr = ''.join(('Unable to find loaded date ',
-                                    'in the supported iteration list. ',
-                                    'Please check the Instrument bounds, ',
-                                    '`self.bounds` for supported iteration',
-                                    'ranges.'))
-                    raise StopIteration(estr)
-                elif idx[0] == 0:
-                    # We have gone too far!
-                    raise StopIteration('Outside the set date boundaries.')
-                else:
-                    # Not on first day, safe to move backward
-                    date = self._iter_list[idx[0] - 1]
-                    end_date = self._iter_list[idx[0] - 1] + self._iter_width
-                    self.load(date=date, end_date=end_date, verifyPad=verifyPad)
-            else:
-                # No data currently loaded, start at the end
-                end_date = self._iter_list[-1] + self._iter_width
-                date = self._iter_list[-1]
-                self.load(date=date, end_date=end_date, verifyPad=verifyPad)
-
+            self._prev_date(verify_pad=verifyPad)
         elif self._iter_type == 'file':
-            if self._fid is not None:
-                # Find location of the desired file, recall that step size is
-                # already accounted for when createing the iteration file list
-                idx = None
-                fname = self.files[self._fid]
-                for i, name in enumerate(self._iter_list):
-                    if name == fname:
-                        idx = i
-                        break
-
-                if idx is None:
-                    estr = ''.join(('Unable to find loaded filename in the ',
-                                    'supported iteration list. Please check ',
-                                    'the Instrument bounds, `self.bounds` for',
-                                    ' supported iteration ranges.'))
-                    raise StopIteration(estr)
-                elif idx == 0:
-                    raise StopIteration('Outside the set file boundaries.')
-
-                fname = self._iter_list[idx - 1]
-            else:
-                fname = self._iter_list[-1]
-
-            nfid = self.files.get_index(fname) + self._iter_width - 1
-            self.load(fname=fname, stop_fname=self.files[nfid],
-                      verifyPad=verifyPad)
+            self._prev_file(verify_pad=verifyPad)
+        else:
+            raise ValueError('unknown iteration method: {:}'.format(
+                self._iter_type))
 
         return
 
