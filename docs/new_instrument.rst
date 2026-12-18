@@ -38,7 +38,9 @@ syntax:
 
 After registry the instrument module name is stored in the user's home directory
 in a hidden directory named :code:`~/.gdm`. The instrument may then be
-instantiated with the instrument's platform and name:
+instantiated with the instrument's platform and name. As an underscore is used
+to distinguish between the platform and name, these attributes may not contain
+any underscores:
 
 .. code-block:: python
 
