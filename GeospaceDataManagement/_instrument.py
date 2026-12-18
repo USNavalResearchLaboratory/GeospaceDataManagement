@@ -2318,6 +2318,42 @@ class Instrument(object):
 
         return
 
+    def _update_default_bounds(self):
+        """After downloading files update the bounds to the new range."""
+
+        if len(self.bounds[0]) == 1:
+            # Get current bounds
+            curr_bound = self.bounds
+            if self._iter_type == 'date':
+                if all([curr_bound[0][0] == self.files.start_date,
+                        curr_bound[1][0] == self.files.stop_date]):
+                    gdm.logger.info('Updating instrument object bounds by date')
+                    self.bounds = (self.files.start_date, self.files.stop_date,
+                                   curr_bound[2], curr_bound[3])
+            elif self._iter_type == 'file':
+                # Account for the fact the file datetimes may not land exactly
+                # at the start or end of a day.
+                dsel1 = slice(self.files.start_date, self.files.start_date
+                              + dt.timedelta(hours=23, minutes=59, seconds=59))
+                dsel2 = slice(self.files.stop_date, self.files.stop_date
+                              + dt.timedelta(hours=23, minutes=59, seconds=59))
+                if all([curr_bound[0][0] == self.files[dsel1].iloc[0],
+                        curr_bound[1][0] == self.files[dsel2].iloc[-1]]):
+                    gdm.logger.info('Updating instrument object bounds by file')
+                    dsel1 = slice(self.files.start_date, self.files.start_date
+                                  + dt.timedelta(hours=23, minutes=59,
+                                                 seconds=59))
+                    dsel2 = slice(self.files.stop_date, self.files.stop_date
+                                  + dt.timedelta(hours=23, minutes=59,
+                                                 seconds=59))
+                    self.bounds = (self.files[dsel1].iloc[0],
+                                   self.files[dsel2].iloc[-1],
+                                   curr_bound[2], curr_bound[3])
+        else:
+            gdm.logger.info(''.join(['Custom bounds detected, not updating ',
+                                     'bounds to reflect new data coverage']))
+        return
+
     # -----------------------------------------------------------------------
     # Define all accessible methods
 
@@ -3399,6 +3435,32 @@ class Instrument(object):
         files = self.remote_file_list(start=start, stop=stop, **kwargs)
         return [files.index[0], files.index[-1]]
 
+    def create_download_dirs(self):
+        """Create any directories for storing data that do not already exist.
+
+        Raises
+        ------
+        ValueError
+            If there was a problem creating the download path.
+
+        """
+
+        try:
+            os.makedirs(self.files.data_path)
+        except OSError as err:
+            if err.errno != errno.EEXIST:
+                # Ok if directories already exist, otherwise exit with an
+                # error that includes the message from original error.
+                msg = ''.join((
+                    'There was a problem creating the path: ',
+                    self.files.data_path, ', to store downloaded data for ',
+                    ' '.join([iinfo for iinfo in [self.platform, self.name,
+                                                  self.tag, self.inst_id]
+                              if iinfo != '']), '. ', err.message
+                    if hasattr(err, 'message') else repr(err)))
+                raise ValueError(msg)
+        return
+
     def download_updated_files(self, **kwargs):
         """Download new files after comparing available remote and local files.
 
@@ -3541,10 +3603,6 @@ class Instrument(object):
         If Instrument bounds are set to defaults they are updated
         after files are downloaded.
 
-        See Also
-        --------
-        pandas.DatetimeIndex
-
         """
         # If a mock download directory was supplied, test to see it exists
         if mock_download_dir is not None:
@@ -3552,22 +3610,8 @@ class Instrument(object):
                 raise IOError('file location is not a directory: {:}'.format(
                     mock_download_dir))
 
-        # Set frequency to daily.
-        freq = 'D'
-
         # Make sure directories are there, otherwise create them
-        try:
-            os.makedirs(self.files.data_path)
-        except OSError as err:
-            if err.errno != errno.EEXIST:
-                # Ok if directories already exist, otherwise exit with an
-                # error that includes the message from original error.
-                msg = ''.join(('There was a problem creating the path: ',
-                               self.files.data_path,
-                               ', to store downloaded data for ', self.platform,
-                               self.name, '. ', err.message
-                               if hasattr(err, 'message') else repr(err)))
-                raise ValueError(msg)
+        self.create_download_dirs()
 
         if start is None and stop is None and date_array is None:
             # Defaults for downloads are set here rather than in the method
@@ -3575,30 +3619,26 @@ class Instrument(object):
             # Instrument object persists longer than a day then the download
             # defaults would no longer be correct. Dates are always correct in
             # this setup.
-            gdm.logger.info(
-                ' '.join(['Downloading the most recent data by',
-                          'default (yesterday through tomorrow).']))
+            gdm.logger.info(''.join(['Downloading the most recent data by ',
+                                     'default (yesterday through tomorrow).']))
             start = self.yesterday()
             stop = self.tomorrow()
         elif stop is None and date_array is None:
             stop = start + dt.timedelta(days=1)
 
-        gdm.logger.info(
-            'Downloading data to: {:}'.format(self.files.data_path))
+        gdm.logger.info('Downloading data to: {:}'.format(self.files.data_path))
 
         if date_array is None:
             # Create range of dates for downloading data.  Make sure dates are
             # whole days.
             start = gdm.utils.time.filter_datetime_input(start)
             stop = gdm.utils.time.filter_datetime_input(stop)
-            date_array = gdm.utils.time.create_date_range(start, stop,
-                                                          freq=freq)
+            date_array = gdm.utils.time.create_date_range(start, stop, freq='D')
 
         # Add necessary kwargs to the optional kwargs
-        kwargs['tag'] = self.tag
-        kwargs['inst_id'] = self.inst_id
-        kwargs['data_path'] = self.files.data_path
-        kwargs['mock_download_dir'] = mock_download_dir
+        kwargs.update({'tag': self.tag, 'inst_id': self.inst_id,
+                       'data_path': self.files.data_path,
+                       'mock_download_dir': mock_download_dir})
         for kwarg in self.kwargs['download']:
             if kwarg not in kwargs:
                 kwargs[kwarg] = self.kwargs['download'][kwarg]
@@ -3607,48 +3647,11 @@ class Instrument(object):
         if len(date_array) > 0:
             self._download_rtn(date_array, **kwargs)
 
-            # Get the current file date range
-            first_date = self.files.start_date
-            last_date = self.files.stop_date
-
             gdm.logger.info('Updating gdm file list')
             self.files.refresh()
 
             # If instrument object has default bounds, update them
-            if len(self.bounds[0]) == 1:
-                # Get current bounds
-                curr_bound = self.bounds
-                if self._iter_type == 'date':
-                    if all([curr_bound[0][0] == first_date,
-                            curr_bound[1][0] == last_date]):
-                        gdm.logger.info(' '.join(('Updating instrument',
-                                                  'object bounds by date')))
-                        self.bounds = (self.files.start_date,
-                                       self.files.stop_date, curr_bound[2],
-                                       curr_bound[3])
-                if self._iter_type == 'file':
-                    # Account for the fact the file datetimes may not land
-                    # exactly at start or end of a day.
-                    dsel1 = slice(first_date, first_date
-                                  + dt.timedelta(hours=23, minutes=59,
-                                                 seconds=59))
-                    dsel2 = slice(last_date, last_date
-                                  + dt.timedelta(hours=23, minutes=59,
-                                                 seconds=59))
-                    if all([curr_bound[0][0] == self.files[dsel1].iloc[0],
-                            curr_bound[1][0] == self.files[dsel2].iloc[-1]]):
-                        gdm.logger.info(' '.join(('Updating instrument',
-                                                  'object bounds by file')))
-                        dsel1 = slice(self.files.start_date,
-                                      self.files.start_date
-                                      + dt.timedelta(hours=23, minutes=59,
-                                                     seconds=59))
-                        dsel2 = slice(self.files.stop_date, self.files.stop_date
-                                      + dt.timedelta(hours=23, minutes=59,
-                                                     seconds=59))
-                        self.bounds = (self.files[dsel1].iloc[0],
-                                       self.files[dsel2].iloc[-1],
-                                       curr_bound[2], curr_bound[3])
+            self._update_default_bounds()
 
             # Check the updated file range to see if it covers the requested
             # download period
