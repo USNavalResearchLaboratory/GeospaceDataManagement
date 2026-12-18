@@ -655,7 +655,9 @@ class TestGenerateInstList(object):
             # instrument.
             list_kwargs = []
             for opt_inst in self.inst_list['load_options']:
-                if inst['inst_module'] == opt_inst['inst_module']:
+                if inst['inst_module'] == opt_inst['inst_module'] and (
+                        inst['tag'] == opt_inst['tag']) and (
+                            inst['inst_id'] == opt_inst['inst_id']):
                     if 'kwargs' in opt_inst.keys():
                         list_kwargs.append(opt_inst['kwargs'].copy())
 
@@ -666,7 +668,11 @@ class TestGenerateInstList(object):
                     load_opt = load_opt[inst['inst_id']][inst['tag']]
                     # Check that options specified in module match generated
                     # test list.
-                    utils.testing.assert_lists_equal(list_kwargs, load_opt)
+                    try:
+                        utils.testing.assert_lists_equal(list_kwargs, load_opt)
+                    except AssertionError as aerr:
+                        raise AssertionError('For: {:} failed as {:}'.format(
+                            inst['inst_module'].__name__, repr(aerr)))
                 except KeyError:
                     # Optional load kwargs not defined for this tag / inst_id
                     # combination.
