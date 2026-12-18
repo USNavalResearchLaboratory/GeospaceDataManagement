@@ -2138,6 +2138,186 @@ class Instrument(object):
 
         return
 
+    def _set_bounds_times(self, start, stop):
+        """Set the bounds start and stop attributes with time constraints.
+
+        Parameters
+        ----------
+        start : value-like or list-like
+            Provided start values
+        stop : value-like or list-like
+            Provided paired stop values
+
+        Raises
+        ------
+        ValueError
+            If `start` and `stop` don't have the same number of elements and
+            the same types
+
+        """
+        # User provided some inputs, ensure always a 1D list
+        self._iter_start = gdm.utils.listify(start)
+        self._iter_stop = gdm.utils.listify(stop)
+
+        # Check equal number of elements
+        if len(self._iter_start) != len(self._iter_stop):
+            raise ValueError(
+                'Both start and stop must have the same number of elements')
+
+        # Check everything is the same type
+        for lstart, lstop in zip(self._iter_start, self._iter_stop):
+            if not isinstance(lstart, type(lstop)) or not isinstance(
+                    lstart, type(self._iter_start[0])):
+                # Method allows for inputs like inst.bounds = (start, None)
+                # and bounds will fill the `None` with actual start or stop.
+                # Allow for a Nonetype only if length is one.
+                if len(self._iter_start) == 1 and (start is None):
+                    # We are good on type change, start is None, no error
+                    break
+                elif len(self._iter_stop) == 1 and (stop is None):
+                    # We are good on type change, stop is None, no error
+                    break
+                raise ValueError(
+                    'Start and stop items must all be of the same type')
+
+        return
+
+    def _set_bounds_file(self, file_freq):
+        """Set the bounds attributes using file names.
+
+        Parameters
+        ----------
+        file_freq : str
+            String in pandas format specifying the file frequency.
+
+        Raises
+        ------
+        ValueError
+            If boundary starting and stoping files are not in increasing time
+            order
+
+        """
+        # One of the inputs is a string
+        self._iter_type = 'file'
+
+        # The starting and stoping values may either be a string with a filename
+        # or None. Replace any NoneTypes with the first or last filename, as
+        # appropriate.
+        if self._iter_start[0] is None:
+            self._iter_start = [self.files[0]]
+
+        if self._iter_stop[0] is None:
+            self._iter_stop = [self.files[-1]]
+
+        # Default step size
+        if self._iter_step is None:
+            self._iter_step = 1
+
+        if type(self._iter_step) not in [int, np.int32, np.int64]:
+            # Convert from a frequency string to an index
+            soff = pds.tseries.frequencies.to_offset(self._iter_step)
+            foff = pds.tseries.frequencies.to_offset(file_freq)
+            self._iter_step = int(soff.n / foff.n)
+
+        # Default window size
+        if self._iter_width is None:
+            self._iter_width = 1
+
+        self._iter_list = []
+        for istart, istop in zip(self._iter_start, self._iter_stop):
+            # Ensure istart begins before istop. Get the index of
+            # the file start/stop times from main file list.
+            start_idx = self.files.get_index(istart)
+            stop_idx = self.files.get_index(istop)
+            if stop_idx < start_idx:
+                estr = ''.join(('Bounds must be in increasing date order. ',
+                                istart, ' occurs after ', istop))
+                raise ValueError(estr)
+
+            # Account for width of load. Don't extend past bound.
+            stop_idx = stop_idx - self._iter_width + 1
+
+            # Stop index is exclusive when called this way, pad by 1
+            itemp = self.files.files.values[start_idx:(stop_idx + 1)]
+
+            # Downselect based on step size
+            itemp = itemp[::self._iter_step]
+            self._iter_list.extend(itemp)
+
+        return
+
+    def _set_bounds_date(self, file_freq):
+        """Set the bounds attributes using dates.
+
+        Parameters
+        ----------
+        file_freq : str
+            String in pandas format specifying the file frequency.
+
+        Raises
+        ------
+        ValueError
+            If any start dates occur after a paired stop date.
+
+        """
+        self._iter_type = 'date'
+
+        # Start and stop dates on `self.files` are already filtered to
+        # include only year, month, and day
+        if self._iter_start[0] is None:
+            self._iter_start = [self.files.start_date]
+
+        if self._iter_stop[0] is None:
+            self._iter_stop = [self.files.stop_date]
+
+        # Default step size
+        if self._iter_step is None:
+            self._iter_step = file_freq
+
+        # Default window size
+        if self._iter_width is None:
+            self._iter_width = pds.tseries.frequencies.to_offset(file_freq)
+
+        # Identify start/stop pairings that lie outside of the file list
+        good_bounds = list()
+        for i, start in enumerate(self._iter_start):
+            # Check that the inputs are in a reasonable order
+            if start > self._iter_stop[i]:
+                estr = ''.join(('Bounds must be set in increasing date order. ',
+                                start.strftime('%d %B %Y'), ' is later than ',
+                                self._iter_stop[i].strftime('%d %B %Y')))
+                raise ValueError(estr)
+
+            # Ensure there are files
+            if self.files.stop_date is not None:
+                # Ensure the start and stop times intersect with the file list
+                if all([start <= self.files.stop_date,
+                        self._iter_stop[i] >= self.files.start_date]):
+                    good_bounds.append(i)
+
+        if len(good_bounds) > 0:
+            # Create list-like of dates for iteration
+            self._iter_start = list(gdm.utils.time.filter_datetime_input(
+                np.array(self._iter_start)[good_bounds]))
+            self._iter_stop = list(gdm.utils.time.filter_datetime_input(
+                np.array(self._iter_stop)[good_bounds]))
+            file_inc = pds.tseries.frequencies.to_offset(file_freq)
+
+            # Account for width of load. Don't extend past bound. To avoid
+            # pandas shenanigans, only perform adjustments to the stop time if
+            # the file width and file increment are unequal
+            ustops = [stop if self._iter_width == file_inc else stop
+                      - self._iter_width + file_inc for stop in self._iter_stop]
+
+            # Date range is inclusive, no need to pad.
+            self._iter_list = pds.DatetimeIndex(
+                gdm.utils.time.create_date_range(self._iter_start, ustops,
+                                                 freq=self._iter_step))
+        else:
+            self._iter_list = pds.DatetimeIndex([])
+
+        return
+
     # -----------------------------------------------------------------------
     # Define all accessible methods
 
@@ -2245,165 +2425,25 @@ class Instrument(object):
         # Determine the value of the file frequency
         file_freq = self._get_file_freq()
 
-        # Pull out start and stop times now that other optional items have
-        # been checked out.
-        start = value[0]
-        stop = value[1]
-
-        if (start is None) and (stop is None):
+        # Set the start and stop iteration times now that other optional items
+        # have been checked out.
+        if (value[0] is None) and (value[1] is None):
             self._set_bounds_no_times(file_freq)
         else:
-            # User provided some inputs, ensure always a 1D list
-            starts = gdm.utils.listify(start)
-            stops = gdm.utils.listify(stop)
-
-            # Check equal number of elements
-            if len(starts) != len(stops):
-                estr = ' '.join(('Both start and stop must have the same',
-                                 'number of elements'))
-                raise ValueError(estr)
-
-            # Check everything is the same type
-            base = type(starts[0])
-            for lstart, lstop in zip(starts, stops):
-                etype = type(lstop)
-                check1 = not isinstance(lstart, etype)
-                check2 = not isinstance(lstart, base)
-                if check1 or check2:
-                    # Method allows for inputs like inst.bounds = (start, None)
-                    # and bounds will fill the `None` with actual start or stop.
-                    # Allow for a Nonetype only if length is one.
-                    if len(starts) == 1 and (start is None):
-                        # We are good on type change, start is None, no error
-                        break
-                    elif len(stops) == 1 and (stop is None):
-                        # We are good on type change, stop is None, no error
-                        break
-                    raise ValueError(' '.join(('Start and stop items must all',
-                                               'be of the same type')))
+            self._set_bounds_times(value[0], value[1])
 
             # Set bounds based upon passed data type
-            if isinstance(starts[0], str) or isinstance(stops[0], str):
+            if isinstance(self._iter_start[0],
+                          str) or isinstance(self._iter_stop[0], str):
                 # One of the inputs is a string
-                self._iter_type = 'file'
-
-                # Could be (string, None) or (None, string). Replace None
-                # with first/last, as appropriate.
-                if starts[0] is None:
-                    starts = [self.files[0]]
-
-                if stops[0] is None:
-                    stops = [self.files[-1]]
-
-                # Default step size
-                if self._iter_step is None:
-                    self._iter_step = 1
-
-                if type(self._iter_step) not in [int, np.int32, np.int64]:
-                    # Convert from a frequency string to an index
-                    soff = pds.tseries.frequencies.to_offset(self._iter_step)
-                    foff = pds.tseries.frequencies.to_offset(
-                        self.files.files.index.freq)
-                    self._iter_step = int(soff.n / foff.n)
-
-                # Default window size
-                if self._iter_width is None:
-                    self._iter_width = 1
-
-                self._iter_list = []
-                for istart, istop in zip(starts, stops):
-                    # Ensure istart begins before istop. Get the index of
-                    # the file start/stop times from main file list.
-                    start_idx = self.files.get_index(istart)
-                    stop_idx = self.files.get_index(istop)
-                    if stop_idx < start_idx:
-                        estr = ' '.join(('Bounds must be in increasing date',
-                                         'order.', istart, 'occurs after',
-                                         istop))
-                        raise ValueError(estr)
-
-                    # Account for width of load. Don't extend past bound.
-                    stop_idx = stop_idx - self._iter_width + 1
-
-                    # Stop index is exclusive when called this way, pad by 1
-                    itemp = self.files.files.values[start_idx:(stop_idx + 1)]
-
-                    # Downselect based on step size
-                    itemp = itemp[::self._iter_step]
-                    self._iter_list.extend(itemp)
-
-            elif isinstance(starts[0], dt.datetime) or isinstance(stops[0],
-                                                                  dt.datetime):
+                self._set_bounds_file(file_freq)
+            elif isinstance(self._iter_start[0], dt.datetime) or isinstance(
+                    self._iter_stop[0], dt.datetime):
                 # One of the inputs is a date
-                self._iter_type = 'date'
-
-                if starts[0] is None:
-                    # Start and stop dates on `self.files` already filtered
-                    # to include only year, month, and day
-                    starts = [self.files.start_date]
-                if stops[0] is None:
-                    stops = [self.files.stop_date]
-
-                # Default step size
-                if self._iter_step is None:
-                    self._iter_step = file_freq
-
-                # Default window size
-                if self._iter_width is None:
-                    self._iter_width = pds.tseries.frequencies.to_offset(
-                        file_freq)
-
-                # Identify start/stop pairings that lie outside of the file list
-                good_bounds = list()
-                for i, start in enumerate(starts):
-                    # Ensure there are files
-                    if self.files.stop_date is not None:
-                        # Ensure the start and stop times intersect with
-                        # the file list
-                        if all([start <= self.files.stop_date,
-                                stops[i] >= self.files.start_date]):
-                            good_bounds.append(i)
-
-                if len(good_bounds) > 0:
-                    # Create list-like of dates for iteration
-                    starts = list(gdm.utils.time.filter_datetime_input(
-                        np.array(starts)[good_bounds]))
-                    stops = list(gdm.utils.time.filter_datetime_input(
-                        np.array(stops)[good_bounds]))
-                    file_inc = pds.tseries.frequencies.to_offset(file_freq)
-
-                    # Ensure inputs are in reasonable date order
-                    for start, stop in zip(starts, stops):
-                        if start > stop:
-                            estr = ' '.join(('Bounds must be set in increasing',
-                                             'date order.',
-                                             start.strftime('%d %B %Y'),
-                                             'is later than',
-                                             stop.strftime('%d %B %Y')))
-                            raise ValueError(estr)
-
-                    # Account for width of load. Don't extend past bound. To
-                    # avoid pandas shenanigans, only perform adjustments to the
-                    # stop time if the file width and file increment are unequal
-                    ustops = [stop if self._iter_width == file_inc else
-                              stop - self._iter_width + file_inc
-                              for stop in stops]
-
-                    # Date range is inclusive, no need to pad.
-                    self._iter_list = gdm.utils.time.create_date_range(
-                        starts, ustops, freq=self._iter_step)
-                else:
-                    self._iter_list = []
-
-                # Convert the date range back to a time index format
-                self._iter_list = pds.DatetimeIndex(self._iter_list)
-
+                self._set_bounds_date(file_freq)
             else:
-                raise ValueError(' '.join(('Input is not a known type: string',
-                                           'or datetime')))
-            self._iter_start = starts
-            self._iter_stop = stops
-
+                raise ValueError(
+                    'Input is not a known type: string or datetime')
         return
 
     @property
