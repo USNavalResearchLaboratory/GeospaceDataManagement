@@ -27,8 +27,7 @@ import GeospaceDataManagement as gdm
 
 
 def download(date_array, tag, inst_id, supported_tags=None,
-             data_path='', mock_download_dir=None, sub_path=False, user=None,
-             password=None):
+             data_path='', mock_download_dir=None, sub_path=False):
     """Download data from CDAAC https server.
 
     Parameters
@@ -54,12 +53,6 @@ def download(date_array, tag, inst_id, supported_tags=None,
     sub_path : bool
         If True, break up data into further subdirectories based on date.
         (default=False)
-    user : str or NoneType
-        User string input used for download. If an account is required for
-        downloads this routine here must error if user not supplied.
-        (default=None)
-    password : str or NoneType
-        Password for data download. (default=None)
 
     """
 
