@@ -88,7 +88,8 @@ def assert_lists_equal(list1, list2, test_nan=False, test_case=True):
 
     """
 
-    assert len(list1) == len(list2)
+    assert len(list1) == len(list2), "{:} and {:} are different lengths".format(
+        repr(list1), repr(list2))
     assert_list_contains(list1, list2, test_nan=test_nan, test_case=test_case)
 
     return
