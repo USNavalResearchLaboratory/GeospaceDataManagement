@@ -402,3 +402,23 @@ def today():
     today_utc = filter_datetime_input(dt.datetime.now(dt.timezone.utc))
 
     return today_utc
+
+def eval_doy(doy):
+    """Evaluate a day of year integer.
+
+    Parameters
+    ----------
+    doy : int or float
+        Day of year value, may have fractions of day attached
+
+    Raises
+    ------
+    ValueError
+        If the day of year is to low or too high to be used by datetime
+
+    """
+    if np.floor(doy) < 1 or np.floor(doy) > 366:
+        raise ValueError(
+            'Day of year (doy) is only valid between and including 1-366.')
+
+    return
