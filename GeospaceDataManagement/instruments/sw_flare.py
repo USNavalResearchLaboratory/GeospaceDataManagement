@@ -122,7 +122,9 @@ def clean(self):
 # Instrument functions
 
 
-def load(fnames, tag='', inst_id=''):
+def load(fnames, tag='', inst_id='', unit_label='units', name_label='name',
+         note_label='notes', desc_label='desc', fill_label='fill_val',
+         max_label='max_val', min_label='min_val'):
     """Load the solar flare files.
 
     Parameters
@@ -133,11 +135,25 @@ def load(fnames, tag='', inst_id=''):
         Instrument tag. (default='')
     inst_id : str
         Instrument ID, not used. (default='')
+    unit_label : str
+        Meta data label for units (default='units')
+    name_label : str
+        Meta data label for name (default='name')
+    note_label : str
+        Meta data label for notes (default='notes')
+    desc_label : str
+        Meta data label for descrption (default='desc')
+    fill_label : str
+        Meta data label for fill values (default='fill_val')
+    max_label : str
+        Meta data label for maximum values (default='max_val')
+    min_label : str
+        Meta data label for minimum values (default='min_val')
 
     Returns
     -------
     data : xr.Dataset
-        Object containing satellite data.
+        Object containing data and meta data
 
     See Also
     --------
@@ -170,53 +186,18 @@ def load(fnames, tag='', inst_id=''):
 
     # Initialize the metadata
     if tag == 'daily' or tag == 'prelim':
-        data['goes_bgd_flux'].attrs.update(
-            {'units': 'W/m^2', 'name': 'X-ray Background Flux', 'notes': '',
-             'desc': 'GOES X-ray Background Flux', 'fill_val': '*',
-             'min_val': -np.inf, 'max_val': np.inf})
-        if 'c_flare' in data:
-            data['c_flare'].attrs.update(
-                {'units': '', 'name': 'C X-Ray Flares', 'notes': '',
-                 'desc': 'C-class X-Ray Flares', 'fill_val': -1,
-                 'min_val': 0, 'max_val': 9})
-        if 'm_flare' in data:
-            data['m_flare'].attrs.update(
-                {'units': '', 'name': 'M X-Ray Flares', 'notes': '',
-                 'desc': 'M-class X-Ray Flares', 'fill_val': -1,
-                 'min_val': 0, 'max_val': 9})
-        if 'x_flare' in data:
-            data['x_flare'].attrs.update(
-                {'units': '', 'name': 'X X-Ray Flares', 'notes': '',
-                 'desc': 'X-class X-Ray Flares', 'fill_val': -1,
-                 'min_val': 0, 'max_val': 9})
-        if 'o1_flare' in data:
-            data['o1_flare'].attrs.update(
-                {'units': '', 'name': '1 Optical Flares', 'notes': '',
-                 'desc': '1-class Optical Flares', 'fill_val': -1,
-                 'min_val': 0, 'max_val': 9})
-        if 'o2_flare' in data:
-            data['o2_flare'].attrs.update(
-                {'units': '', 'name': '2 Optical Flares', 'notes': '',
-                 'desc': '2-class Optical Flares', 'fill_val': -1,
-                 'min_val': 0, 'max_val': 9})
-        if 'o3_flare' in data:
-            data['o3_flare'].attrs.update(
-                {'units': '', 'name': '3 Optical Flares', 'notes': '',
-                 'desc': '3-class Optical Flares', 'fill_val': -1,
-                 'min_val': 0, 'max_val': 9})
+        for data_var in ['goes_bgd_flux', 'c_flare', 'm_flare', 'x_flare',
+                         'o1_flare', 'o2_flare', 'o3_flare']:
+            data[data_var].attrs.update(sw_methods.swpc.solar_flare_metadata(
+                data_var, unit_label=unit_label, name_label=name_label,
+                desc_label=desc_label, fill_label=fill_label,
+                max_label=max_label, min_label=min_label))
     elif tag == 'prediction':
-        for dkey in data:
-            if dkey.find('Region') < 0:
-                data[dkey].attrs.update(
-                    {'units': '', 'name': dkey, 'notes': '',
-                     'desc': ''.join([dkey.replace('_', ' '),
-                                      ' Probabilities']), 'fill_val': -1,
-                     'min_val': 0, 'max_val': 100})
-            else:
-                data[dkey].attrs.update(
-                    {'units': '', 'name': dkey, 'notes': '',
-                     'desc': 'SWPC Solar Region Number', 'fill_val': -1,
-                     'min_val': 1, 'max_val': 9999})
+        for data_var in data:
+            data[data_var].attrs.update(sw_methods.swpc.solar_flare_metadata(
+                data_var, unit_label=unit_label, name_label=name_label,
+                desc_label=desc_label, fill_label=fill_label,
+                max_label=max_label, min_label=min_label))
 
     return data
 
@@ -270,7 +251,9 @@ def list_files(tag='', inst_id='', data_path='', format_str=None):
                 # Ensure the end time does not extend past the number of
                 # possible days included based on the file's download time
                 fname = os.path.join(data_path, orig[1])
-                dend = dt.datetime.utcfromtimestamp(os.path.getctime(fname))
+                dend = gdm.utils.time.filter_datetime_input(
+                    dt.datetime.fromtimestamp(os.path.getctime(fname),
+                                              dt.timezone.utc))
                 dend = dend - pds.DateOffset(days=1)
                 if dend < iend:
                     iend = dend

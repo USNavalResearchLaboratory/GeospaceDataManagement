@@ -15,6 +15,7 @@
 """Unit tests for the general instrument methods."""
 
 import datetime as dt
+import logging
 import numpy as np
 from os import path
 import pandas as pds
@@ -23,15 +24,6 @@ import pytest
 import GeospaceDataManagement as gdm
 from GeospaceDataManagement.instruments.methods import general as gen
 from GeospaceDataManagement.utils import testing
-
-
-def test_filename_creator():
-    """Test the `filename_creator` placeholder."""
-
-    testing.eval_bad_input(gen.filename_creator, NotImplementedError,
-                           'This feature has not been implemented yet',
-                           input_args=[0.0])
-    return
 
 
 class TestListFiles(object):
@@ -361,4 +353,82 @@ class TestGeneralFill(object):
 
         # Evaluate the fill value is a fill value
         assert gen.is_fill_val(fill_val, fill_val)
+        return
+
+
+class TestGeneralDuplicates(object):
+    """Test class for `distinguish_duplicate_times` method ."""
+
+    def setup_method(self):
+        """Create a clean testing setup."""
+        # Load a test instrument
+        self.test_inst = gdm.Instrument('gdm', 'testing', num_samples=12,
+                                        clean_level='clean')
+        self.test_inst.load(2009, 1)
+        self.save_data = None
+        self.epoch_name = self.test_inst.index.name
+        return
+
+    def teardown_method(self):
+        """Clean up previous testing setup."""
+        del self.test_inst, self.save_data, self.epoch_name
+        return
+
+    def eval_unique(self):
+        """Evaluate the uniqueness and length of the output time index."""
+        # Ensure there are the same number of timestamps
+        out_len = len(self.test_inst[self.epoch_name])
+        assert len(self.save_data[self.epoch_name]) == out_len
+
+        # Ensure the output timestamps are all unique
+        assert out_len == len(np.unique(self.test_inst[self.epoch_name].values))
+        return
+
+    def test_no_duplicates(self):
+        """Test that nothing happens if there are no duplicate timestamps."""
+        self.save_data = self.test_inst.data.copy()
+        gen.distinguish_duplicate_times(self.test_inst.data,
+                                        epoch_name=self.epoch_name)
+
+        self.eval_unique()
+        return
+
+    @pytest.mark.parametrize("time_inc_unit", ["ms", "us"])
+    def test_duplicates(self, time_inc_unit, caplog):
+        """Test that duplicates are removed and raise a warning.
+
+        Parameters
+        ----------
+        time_inc_unit : str
+            Units for time increment, following numpy time unit standards.
+
+        """
+        # Introduce duplicate times
+        time_array = np.array(self.test_inst.data[self.epoch_name].values)
+        time_array[1] = time_array[0]
+        time_array[-2] = time_array[-3]
+        self.test_inst.data[self.epoch_name] = ((self.epoch_name), time_array)
+        self.save_data = self.test_inst.data.copy()
+
+        # Remove duplicate values
+        with caplog.at_level(logging.WARN, logger='GeospaceDataManagement'):
+            gen.distinguish_duplicate_times(self.test_inst.data,
+                                            epoch_name=self.epoch_name,
+                                            time_inc_unit=time_inc_unit)
+
+        # Test for logging warning
+        captured = caplog.text
+        assert captured.find("Identical timestamps found in 2 places") >= 0
+        assert captured.find(time_inc_unit) >= 0
+
+        # Ensure unique output
+        self.eval_unique()
+
+        # Ensure the increment is of the expected units
+        assert (self.test_inst[self.epoch_name][1]
+                - self.test_inst[self.epoch_name][0]) == np.timedelta64(
+                    1, time_inc_unit)
+        assert (self.test_inst[self.epoch_name][-2]
+                - self.test_inst[self.epoch_name][-3]) == np.timedelta64(
+                    1, time_inc_unit)
         return

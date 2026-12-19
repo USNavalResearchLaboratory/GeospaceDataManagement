@@ -17,7 +17,7 @@ import pytest
 
 import GeospaceDataManagement as gdm
 try:
-    from GeospaceDataManagement.instruments.sw_methods import ace as mm_ace
+    from GeospaceDataManagement.instruments.sw_methods import ace as sw_ace
     no_sw = False
 except ImportError:
     no_sw = True
@@ -39,23 +39,22 @@ class TestACEMethods(object):
 
     def test_acknowledgements(self):
         """Test the ACE acknowledgements."""
-        self.out = mm_ace.acknowledgements()
+        self.out = sw_ace.ackn_str
         assert self.out.find('ACE') >= 0
         return
 
-    @pytest.mark.parametrize('name', ['mag', 'epam', 'swepam', 'sis'])
+    @pytest.mark.parametrize('name', ['mag', 'epam', 'swepam', 'sis',
+                                      'mission'])
     def test_references(self, name):
         """Test the references for an ACE instrument."""
-        self.out = mm_ace.references(name)
+        self.out = sw_ace.refs[name]
         assert self.out.find('Space Sci. Rev.') > 0
         return
 
     def test_references_bad_name(self):
         """Test the references raise an informative error for bad instrument."""
-        with pytest.raises(KeyError) as kerr:
-            mm_ace.references('ace')
-
-        assert str(kerr.value).find('unknown ACE instrument') >= 0
+        with pytest.raises(KeyError):
+            sw_ace.refs['ace']
         return
 
     def test_clean_bad_inst(self):
@@ -63,7 +62,7 @@ class TestACEMethods(object):
         inst = gdm.Instrument('gdm', 'testing')
 
         with pytest.raises(AttributeError) as aerr:
-            mm_ace.clean(inst)
+            sw_ace.clean(inst)
 
         assert str(aerr.value).find("Can't apply ACE cleaning to platform") >= 0
         return
@@ -90,7 +89,7 @@ class TestACESWEPAMMethods(object):
         """Test ACE SWEPAM conversion to OMNI hourly normalized standards."""
 
         self.testInst['slt'] = 400.0 * self.testInst['slt']
-        mm_ace.ace_swepam_hourly_omni_norm(self.testInst, speed_key='slt',
+        sw_ace.ace_swepam_hourly_omni_norm(self.testInst, speed_key='slt',
                                            dens_key='mlt', temp_key='dummy3')
 
         # Test that normalized data and metadata are present and realistic
@@ -105,7 +104,7 @@ class TestACESWEPAMMethods(object):
         """Test ACE SWEPAM conversion to OMNI hourly normalized standards."""
 
         with pytest.raises(ValueError) as verr:
-            mm_ace.ace_swepam_hourly_omni_norm(self.testInst)
+            sw_ace.ace_swepam_hourly_omni_norm(self.testInst)
 
         # Test the error message for missing data variables
         assert str(verr).find("instrument missing variable") >= 0

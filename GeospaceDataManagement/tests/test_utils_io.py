@@ -12,7 +12,7 @@
 # unlimited.
 # ----------------------------------------------------------------------------
 """Tests the utility I/O routines."""
-import copy
+
 import datetime as dt
 import logging
 import numpy as np
@@ -23,6 +23,7 @@ import pandas as pds
 import pytest
 
 import GeospaceDataManagement as gdm
+from GeospaceDataManagement import utils
 from GeospaceDataManagement.utils import io
 from GeospaceDataManagement.utils import testing
 
@@ -88,7 +89,7 @@ class TestLoadNetCDF(object):
             assert np.all(self.testInst[dkey] == self.loaded_inst[dkey])
 
         # Check that names are lower case when written
-        gdm.utils.testing.assert_lists_equal(keys, new_keys, test_case=False)
+        utils.testing.assert_lists_equal(keys, new_keys, test_case=False)
         return
 
     def test_basic_write_and_read_netcdf_mixed_case_data_format(self):
@@ -98,7 +99,7 @@ class TestLoadNetCDF(object):
         self.testInst.load(date=self.stime)
 
         # Modify data names in data and don't apply to 'time'
-        xarr_vars = io.xarray_vars_no_time(self.testInst.data)
+        xarr_vars = utils.xarray_vars_no_time(self.testInst.data)
         map_keys = {dkey: dkey.upper() for dkey in xarr_vars}
         self.testInst.data = self.testInst.data.rename(map_keys)
 
@@ -426,7 +427,7 @@ class TestLoadNetCDF(object):
 
     @pytest.mark.parametrize("decode_times", [False, True])
     def test_decode_times(self, decode_times):
-        """Test `decode_times` keyword in `load_netcdf_xarray`.
+        """Test `decode_times` keyword in `load_netcdf`.
 
         Parameters
         ----------
@@ -587,85 +588,5 @@ class TestNetCDF4IntegrationXarrayModels(TestNetCDF4Integration):
         # variables allowed to be nan within metadata when exporting.
         self.testInst = gdm.Instrument('gdm', 'testmodel', num_samples=5)
         self.testInst.load(date=self.testInst.inst_module._test_dates[''][''])
-
-        return
-
-
-class TestXarrayIO(object):
-    """Unit tests for the Xarray I/O utilities."""
-
-    def setup_method(self):
-        """Create a testing environment."""
-
-        # Create an instrument object that has a meta with some
-        # variables allowed to be nan within metadata when exporting.
-        self.testInst = gdm.Instrument('gdm', 'ndtesting', num_samples=5)
-        self.testInst.load(date=self.testInst.inst_module._test_dates[''][''])
-        self.epoch_name = 'time'
-
-        return
-
-    def teardown_method(self):
-        """Clean up the test environment."""
-
-        del self.testInst, self.epoch_name
-        return
-
-    @pytest.mark.parametrize('time_label', ['time', 'wrong_time'])
-    def test_xarray_vars_no_time(self, time_label):
-        """Test `xarray_vars_no_time`.
-
-        Parameters
-        ----------
-        time_label : str
-            Label for datetime data.
-
-        """
-
-        if time_label == 'time':
-            vars = io.xarray_vars_no_time(self.testInst.data,
-                                          time_label=time_label)
-        else:
-            with pytest.raises(ValueError) as verr:
-                vars = io.xarray_vars_no_time(self.testInst.data,
-                                              time_label=time_label)
-            estr = ''.join(["Didn't find time dimension ", time_label])
-            assert str(verr).find(estr)
-            return
-
-        xarray_vars = self.testInst.data.variables
-        for var in vars:
-            assert var in xarray_vars
-
-        # Confirm 'time' not present
-        assert 'time' not in vars
-
-        assert len(xarray_vars) == len(vars) + 1
-
-        return
-
-    def test_xarray_all_vars(self):
-        """Test `xarray_all_vars`."""
-
-        # Get all variables
-        vars = io.xarray_all_vars(self.testInst.data)
-
-        # Get data variables
-        xvars = list(self.testInst.data.data_vars.keys())
-        testing.assert_list_contains(xvars, vars)
-
-        # Get/test coordinate variables
-        xcoords = list(self.testInst.data.coords.keys())
-        testing.assert_list_contains(xcoords, vars)
-
-        # Get/test dimension variables
-        xdims = list(self.testInst.data.sizes.keys())
-        testing.assert_list_contains(xdims, vars)
-
-        # Test uniqueness
-        vars_copy = copy.deepcopy(vars)
-        for var in vars:
-            vars_copy.pop(0)
-            assert var not in vars_copy, 'List not unique.'
 
         return

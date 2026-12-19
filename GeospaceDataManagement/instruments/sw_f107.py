@@ -78,6 +78,7 @@ import os
 import pandas as pds
 
 import GeospaceDataManagement as gdm
+from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments import sw_methods
 
 # ----------------------------------------------------------------------------
@@ -182,14 +183,10 @@ def load(fnames, tag='', inst_id=''):
     """
 
     # Get the desired file dates and file names from the daily indexed list
-    file_dates = list()
     if tag in ['historic', 'prelim', 'now']:
-        unique_files = list()
-        for fname in fnames:
-            file_dates.append(dt.datetime.strptime(fname[-10:], '%Y-%m-%d'))
-            if fname[0:-11] not in unique_files:
-                unique_files.append(fname[0:-11])
-        fnames = unique_files
+        fnames, file_dates = general.retrieve_unique_filenames(fnames)
+    else:
+        file_dates = list()
 
     # Load the CSV data files
     data = gdm.instruments.methods.general.load_csv_data(
@@ -292,8 +289,8 @@ def list_files(tag='', inst_id='', data_path='', format_str=None):
             out_files.loc[out_files.index[-1] + pds.DateOffset(months=1)
                           - pds.DateOffset(days=1)] = out_files.iloc[-1]
             out_files = out_files.asfreq('D', 'pad')
-            out_files = out_files + '_' + out_files.index.strftime(
-                '%Y-%m-%d')
+            out_files = out_files + out_files.index.strftime(
+                '_%Y-%m-%d')
 
     elif tag == 'prelim':
         # Files are by year (and quarter)
@@ -334,10 +331,8 @@ def list_files(tag='', inst_id='', data_path='', format_str=None):
                 new_files.append(out_files.loc[istart:
                                                iend].asfreq('D', 'pad'))
             # Add the newly indexed files to the file output
-            out_files = pds.concat(new_files, sort=True)
-            out_files = out_files.dropna()
-            out_files = out_files.sort_index()
-            out_files = out_files + '_' + out_files.index.strftime('%Y-%m-%d')
+            out_files = pds.concat(new_files, sort=True).dropna().sort_index()
+            out_files = out_files + out_files.index.strftime('_%Y-%m-%d')
 
     elif tag in ['daily', 'forecast', '45day']:
         out_files = sw_methods.swpc.list_files(name, tag, inst_id, data_path,

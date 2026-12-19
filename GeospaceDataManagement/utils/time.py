@@ -282,16 +282,17 @@ def create_datetime_index(year=None, month=None, day=None, uts=None):
 
     Parameters
     ----------
-        year : array_like or NoneType
-            Array of year values as np.int (default=None)
-        month : array_like or NoneType
-           Array of month values as np.int. Leave None if using day for
-           day of year. (default=None)
-        day : array_like or NoneType
-            Array of number of days as np.int. If month=None then value
-            interpreted as day of year, otherwise, day of month. (default=None)
-        uts : array-like or NoneType
-            Array of UT seconds as np.float64 values (default=None)
+    year : array_like or NoneType
+        Array of year values as np.int (default=None)
+    month : array_like or NoneType
+        Array of month values as np.int. Leave None if using day for day of
+        year. (default=None)
+    day : array_like or NoneType
+        Array of number of days as np.int. If month is None then value is
+        interpreted as day of year, otherwise, day of month is assumed.
+        (default=None)
+    uts : array-like or NoneType
+        Array of UT seconds as np.float64 values (default=None)
 
     Returns
     -------
@@ -401,3 +402,24 @@ def today():
     today_utc = filter_datetime_input(dt.datetime.now(dt.timezone.utc))
 
     return today_utc
+
+
+def eval_doy(doy):
+    """Evaluate a day of year integer.
+
+    Parameters
+    ----------
+    doy : int or float
+        Day of year value, may have fractions of day attached
+
+    Raises
+    ------
+    ValueError
+        If the day of year is to low or too high to be used by datetime
+
+    """
+    if np.floor(doy) < 1 or np.floor(doy) > 366:
+        raise ValueError(
+            'Day of year (doy) is only valid between and including 1-366.')
+
+    return

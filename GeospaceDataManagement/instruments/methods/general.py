@@ -17,10 +17,19 @@
 
 import datetime as dt
 import numpy as np
+import os
 import pandas as pds
-import warnings
+import shutil
+import zipfile
 
 import GeospaceDataManagement as gdm
+
+
+# Define standard clean warnings
+clean_warnings = {level: ''.join(['No cleaning routines available for ',
+                                  '{platform:s} {name:s} with tag {tag:s} and',
+                                  ' inst_id {inst_id:s} for level ', level])
+                  for level in ['clean', 'dusty', 'dirty']}
 
 
 def is_daily_file_cadence(file_cadence):
@@ -195,44 +204,6 @@ def remove_leading_text(inst, target=None):
     return
 
 
-def filename_creator(value, format_str=None, start_date=None, stop_date=None):
-    """Create filenames as needed to support use of generated data sets.
-
-    Parameters
-    ----------
-    value : slice
-        Datetime slice, see _instrument.py,
-        fname = self.files[date:(date + inc)]
-    format_str : str or NoneType
-        File format template string (default=None)
-    start_date : datetime.datetime or NoneType
-        First date supported (default=None)
-    stop_date: datetime.datetime or NoneType
-        Last date supported (default=None)
-
-    Returns
-    -------
-    pandas.Series
-        Created filenames from format_str indexed by datetime
-
-    Raises
-    ------
-    NotImplementedError
-        This method is a stub to support development of a potential feature
-        slated for a future release.
-
-    """
-
-    estr = ''.join(('This feature has not been implemented yet and is here ',
-                    'to support experimentation by the gdm team. If you are ',
-                    'here intentionally, please contact the gdm developers ',
-                    'and let us know what you are trying to accomplish so we',
-                    ' can evaluate supporting the desired use case.'))
-    raise NotImplementedError(estr)
-
-    return
-
-
 def load_csv_data(fnames, read_csv_kwargs=None):
     """Load CSV data from a list of files into a single DataFrame.
 
@@ -312,7 +283,223 @@ def is_fill_val(data, fill_val):
 
 def clean_warn(self):
     """Warn user that cleaning not yet available for this data set."""
-    warnings.warn(' '.join(('No cleaning routines available for',
-                            self.platform, self.name)))
+    log_msg = clean_warnings[self.clean_level]
+    gdm.logger.warning(log_msg.format(platform=self.platform, name=self.name,
+                                      tag=self.tag, inst_id=self.inst_id))
 
     return
+
+
+def distinguish_duplicate_times(data, epoch_name='time', time_inc_unit="us",
+                                drop=False):
+    """Adjust a time series to be unique by adding an increment to duplicates.
+
+    Parameters
+    ----------
+    data : xr.Dataset
+        Data set
+    epoch_name : str
+        Data key for the time index (default='time')
+    time_inc_unit : str
+        Units for time increment, following numpy time unit standards
+        (default='us')
+    drop : bool
+        If True, drops duplicate values instead of altering time (default=False)
+
+    Returns
+    -------
+    data : xr.Dataset
+        Dataset with an updated epoch name
+
+    """
+    # Identify indices where times are the same
+    dup_mask = pds.DatetimeIndex(data[epoch_name]).duplicated(keep='first')
+    num_dups = sum(dup_mask)
+
+    # If there are non-unique times, adjust them
+    if num_dups > 0:
+        if drop:
+            # Warn the user about alterations
+            gdm.logger.warning(''.join(['Identical timestamps found in ',
+                                        '{:d} places, '.format(num_dups),
+                                        'dropping second occurance.']))
+            data = data.drop_duplicates(dim=epoch_name, keep='first')
+        else:
+            # Warn the user about alterations
+            gdm.logger.warning(''.join(['Identical timestamps found in ',
+                                        '{:d} places, '.format(num_dups),
+                                        'adding 1 ', time_inc_unit, ' to the ',
+                                        'second timestamp.']))
+
+            # Create a copy of the times that can be altered
+            new_times = np.array(data[epoch_name].values)
+
+            # Alter the duplicate times
+            new_times[dup_mask] += np.timedelta64(1, time_inc_unit)
+
+            # Assign new unique time data and save any meta data
+            data[epoch_name] = ((epoch_name), new_times, data[epoch_name].attrs)
+
+    return data
+
+
+def retrieve_unique_filenames(fnames, timestamp_fmt='_%Y-%m-%d',
+                              timestamp_len=11):
+    """Obtain a list of unique filenames after removing trailing timestamps.
+
+    Parameters
+    ----------
+    fnames : list-like
+        List of filenames with a trailing timestamp that is used to create a
+        sequence of unique filenames at a desired temporal cadence.
+    timestamp_fmt : str
+        Format of the trailing timestamp (default='%Y-%m-%d')
+    timestamp_len : int
+        Length of the trailing timestamp string.
+
+    Returns
+    -------
+    unique_files : list
+        List of unique filenames
+    file_dates : list
+        List of file dates for all files, not all unique files
+
+    """
+    # Initialize the output
+    file_dates = list()
+    unique_files = list()
+
+    # Cycle through the input file list
+    for fname in fnames:
+        # Get the date for each file from the timestamp
+        file_dates.append(dt.datetime.strptime(fname[-timestamp_len:],
+                                               timestamp_fmt))
+
+        # Determine whether or not this file is unique
+        if fname[0:-timestamp_len] not in unique_files:
+            unique_files.append(fname[0:-timestamp_len])
+
+    return unique_files, file_dates
+
+
+def convert_epoch_name(data, old_epoch, new_epoch, rename_epoch=None):
+    """Convert the epoch name in a Dataset.
+
+    Parameters
+    ----------
+    data : xr.Dataset
+        Dataset with an undesireable epoch name
+    old_epoch : str
+        Old epoch name
+    new_epoch : str
+        New epoch name
+    rename_epoch : str or NoneType
+        If `new_epoch` is present in data, assign it this new variable name
+        or use `old_epoch` if None (default=None)
+
+    Returns
+    -------
+    data : xr.Dataset
+        Dataset with an updated epoch name
+
+    Raises
+    ------
+    ValueError
+        If the old epoch name cannot be found in `data`
+
+    """
+    # If the old and new epoch names are identical (including case), exit
+    if old_epoch == new_epoch:
+        return data
+
+    # Get all variable names
+    all_vars = gdm.utils.xarray_all_vars(data)
+
+    # If the new epoch name is already present, we need to rename it
+    if new_epoch in all_vars:
+        new_epoch_old_data = data[new_epoch]
+        del data[new_epoch]
+    else:
+        new_epoch_old_data = None
+
+    # Rename the old epoch
+    if old_epoch in data.dims:
+        data = data.rename({old_epoch: new_epoch})
+        if new_epoch_old_data is not None:
+            new_epoch_old_data = new_epoch_old_data.rename(
+                {old_epoch: new_epoch})
+    elif old_epoch in all_vars:
+        data = data.rename({old_epoch: new_epoch})
+        wstr = ''.join(['Epoch label: "', old_epoch, '"',
+                        ' is not a dimension.'])
+        gdm.logger.warning(wstr)
+    else:
+        estr = ''.join(['Epoch label: "', old_epoch, '"',
+                        ' not found in loaded data, ', repr(all_vars)])
+        raise ValueError(estr)
+
+    # Rename the data formerly assigned the new epoch name
+    if new_epoch_old_data is not None:
+        if rename_epoch is None:
+            rename_epoch = old_epoch
+        data[rename_epoch] = new_epoch_old_data
+
+    return data
+
+
+def mock_download(mock_download_dir, remote_filename, data_path, local_filename,
+                  zip_method=None, zip_path=''):
+    """Copy a downloaded file into the desired directory.
+
+    Parameters
+    ----------
+    mock_download_dir : str
+        Directory where the previously downloaded files are stored
+    remote_filename : str
+        Name of the file in the mock download directory
+    data_path : str
+        Directory path managed by GeospaceDataManagement
+    local_filename : str
+        Desired local filename for future access by GeospaceDataManagement
+    zip_method : str or NoneType
+        'zip' to use `zipfile` to extract file(s) from an archive or None if
+        unzipping is not necessary (default=None)
+    zip_path : str
+        Optional directory that a zip archive should be moved to when unzipping,
+        only used if `zip_method` is active and the path exists (default='')
+
+    Return
+    ------
+    success : bool
+        True if all operations succeeded, False if there was an issue
+
+    """
+    success = False
+    # Set the remote filename
+    remote_file = os.path.join(mock_download_dir, remote_filename)
+
+    # Set the local filename
+    if zip_method is None:
+        local_file = os.path.join(data_path, local_filename)
+    elif os.path.isdir(zip_path):
+        local_file = os.path.join(zip_path, local_filename)
+    else:
+        local_file = remote_file
+
+    # Copy the remote file to the desired location
+    if os.path.isfile(remote_file):
+        if zip_method is None:
+            shutil.copyfile(remote_file, local_file)
+            success = os.path.isfile(local_file)
+        elif zip_method == 'zip':
+            if local_file != remote_file:
+                shutil.copyfile(remote_file, local_file)
+
+            with zipfile.ZipFile(local_file, 'r') as open_zip:
+                open_zip.extractall(data_path)
+            success = True
+        else:
+            gdm.logger.warning('{:} is not a recognized zip method'.format(
+                zip_method))
+
+    return success

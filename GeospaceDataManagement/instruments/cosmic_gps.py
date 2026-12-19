@@ -65,7 +65,6 @@ Warnings
 import datetime as dt
 import functools
 
-import netCDF4
 import numpy as np
 import pandas as pds
 import xarray as xr
@@ -383,54 +382,13 @@ def load(fnames, tag='', inst_id='', altitude_bin=None, altitude_bin_num=300):
                 coords[key] = dim_label
 
         # Call generalized load_files routine.
-        output = load_files(fnames, tag=tag, inst_id=inst_id, coords=coords)
+        output = cdaac.load_cosmic_files(fnames, tag=tag, inst_id=inst_id,
+                                         coords=coords)
 
-        # Create datetime index.
-        utsec = output.hour * 3600. + output.minute * 60. + output.second
-
-        # Not all profiles are unique within a minute sampling, thus
-        # we add a small time offset to ensure unique times. A more consistent
-        # offset time could be obtained by parsing the filenames as is done
-        # in list files however load isn't passed `format_str`, thus this
-        # solution wouldn't work in all cases.
-        if tag_translation[tag]['level'] == 'level2' or (tag == 'ionphs'):
-            # Add 1E-5 seconds to time based upon occulting_inst_id and an
-            # additional 1E-6 seconds added based upon cosmic ID.
-            # Get cosmic satellite ID.
-            c_id = np.array([snip.values.tolist()[3]
-                             for snip in output.fileStamp]).astype(int)
-            # Time offset
-            if tag != 'ionphs':
-                utsec += output.occulting_sat_id * 1.e-5 + c_id * 1.e-6
-            else:
-                utsec += output.occsatId * 1.e-5 + c_id * 1.e-6
-        else:
-            # Construct time out of three different parameters:
-            #   duration must be less than 100,000
-            #   prn_id is allowed two characters
-            #   antenna_id gets one character
-            # prn_id and antenna_id alone are not sufficient for a unique time.
-            if np.nanmax(output.duration) >= 1.0e5:
-                estr = ''.join(('Assumptions for the time shift calculation ',
-                                'are not holding. Please contact ',
-                                'GeospaceDataManagement developers.'))
-                raise ValueError(estr)
-            utsec += output.prn_id * 1.0e-2 + output.duration.astype(
-                int) * 1.0e-6
-            utsec += output.antenna_id * 1.0e-7
-
-        output['index'] = gdm.utils.time.create_datetime_index(
-            year=output.year.values, month=output.month.values,
-            day=output.day.values, uts=utsec.values)
-
-        # Rename index to time.
-        if tag_translation[tag]['level'] == 'level1b':
-            # scnlv1 files already have a 2D time variable, it is a conflict.
-            output = output.rename(time='profile_time')
-        output = output.rename(index='time')
-
-        # Ensure time is increasing.
-        output = output.sortby('time')
+        # Create and add the datetime index.
+        output = cdaac.add_cosmic_time_index(output, tag,
+                                             tag_translation[tag]['level'],
+                                             epoch_name='time')
 
         # Set up coordinates, depending upon file type.
         coord_labels = coord_translation[tag]
@@ -439,263 +397,17 @@ def load(fnames, tag='', inst_id='', altitude_bin=None, altitude_bin_num=300):
         output = output.set_coords(coord_labels)
 
         # Bin by altitude is requested by user
-        if altitude_bin is not None and ('MSL_alt' in coord_labels):
-            # Deal with altitude binning, can't do it directly with
-            # xarray since all dimensions get grouped.
-
-            # Technique depends upon altitude values being in sorted
-            # ascending order. First, filter out negative altitudes.
-            idx, idy, = np.where(output['MSL_alt'] < 0)
-            output['MSL_alt'][idx, idy] = np.nan
-            idx = output['MSL_alt'].argsort(axis=-1)
-
-            # Get all variables/coordinates using same dimensions as MSL_alt
-            # and sort.
-            msl_dims = output['MSL_alt'].dims
-
-            var_labels = [var for var in output.data_vars
-                          if output[var].dims == msl_dims]
-            coord_labels = [coord for coord in output.coords
-                            if output[coord].dims == msl_dims]
-
-            all_labels = []
-            all_labels.extend(var_labels)
-            all_labels.extend(coord_labels)
-
-            for var in all_labels:
-                if output[var].dims == msl_dims:
-                    output[var] = (msl_dims,
-                                   np.take_along_axis(output[var].values, idx,
-                                                      axis=1))
-
-            coord_labels.extend(['MSL_bin_alt'])
-            all_labels.extend(['MSL_bin_alt'])
-
-            # Normalize and floor actual altitude values by altitude_bin
-            bin_alts = np.floor((output['MSL_alt'] / altitude_bin).values)
-
-            # Reconstruct altitude from bin_alts value
-            alts = bin_alts * altitude_bin
-
-            # Create array for bounds of each bin that data will be
-            # grouped into.
-            bin_arr = np.arange(altitude_bin_num + 1)
-
-            # Indexing information mapping which altitude goes to which bin
-            dig_bins = np.digitize(bin_alts, bin_arr)
-
-            # Create arrays to store results
-            new_coords = {}
-            for label in all_labels:
-                new_coords[label] = np.full((len(output['time']),
-                                             len(bin_arr) - 1), np.nan)
-
-            # Go through each profile and mean values in each altitude bin.
-            # Solution inspired by
-            # (https://stackoverflow.com/questions/38013778/
-            # is-there-any-numpy-group-by-function)
-            # However, unique didn't work how I wanted for multi-dimensional
-            # array, thus the for loop.
-            for i in range(len(output['time'])):
-                ans = np.unique(dig_bins[i, :], return_index=True)
-
-                for label in all_labels:
-                    if label == 'MSL_bin_alt':
-                        temp_calc = np.split(alts[i, :], ans[1][1:])
-                    else:
-                        temp_calc = np.split(output[label].values[i, :],
-                                             ans[1][1:])
-                    # Average all values in each bin. Guard against first
-                    # realized bin being larger than first possible bin.
-                    ir = dig_bins[i, 0] - 1
-                    new_coords[label][i, ir:len(temp_calc) + ir] = [
-                        np.mean(temp_vals)
-                        for temp_vals in temp_calc][:len(bin_arr) - ir - 1]
-
-            # Create new Dataset with binned data values.
-            # First, prep coordinate data.
-            coords = {}
-            data_vars = {}
-            for key in coord_labels:
-                coords[key] = (('time', 'RO'), new_coords[key])
-            coords['time'] = output['time']
-
-            # Create data_vars input dict
-            for key in var_labels:
-                data_vars[key] = (('time', 'RO'), new_coords[key])
-
-            # Create new Dataset
-            new_set = xr.Dataset(data_vars=data_vars, coords=coords)
-
-            # Copy over other variables
-            for key in output.data_vars:
-                if key not in all_labels:
-                    new_set[key] = output[key]
-
-            # Replace initial Dataset
-            output = new_set
+        if altitude_bin is not None and 'MSL_alt' in coord_labels:
+            output = cdaac.bin_cosmic_by_alt(output, altitude_bin,
+                                             altitude_bin_num)
 
         # Use the first available file to pick out meta information
-        meta_dict = dict()
-        ind = 0
-        repeat = True
-        # Define the NetCDF keys to default labels
-        unit_label = 'units'
-        name_label = 'long_name'
-        fill_label = '_FillValue'
-        while repeat:
-            try:
-                data = netCDF4.Dataset(fnames[ind])
-                ncattrsList = data.ncattrs()
-                for dattr in ncattrsList:
-                    meta_dict[dattr] = {unit_label: '', name_label: dattr}
-
-                keys = data.variables.keys()
-                for key in keys:
-                    # Build meta dictionary for each key
-                    if key not in meta_dict.keys():
-                        meta_dict[key] = dict()
-
-                    for label in [unit_label, name_label, fill_label]:
-                        if label in data.variables[key].ncattrs():
-                            meta_dict[key][label] = getattr(data.variables[key],
-                                                            label)
-                    if key == 'time':
-                        # The time variable is renamed profile_time for
-                        # gdm compatibility.
-                        meta_dict['profile_time'] = meta_dict['time']
-                        del meta_dict['time']
-
-                repeat = False
-            except RuntimeError:
-                # File was empty, try the next one by incrementing ind
-                ind += 1
-
-        # Check if binning was used and port over metadata.
-        if 'MSL_bin_alt' in output.coords:
-            meta_dict['MSL_bin_alt'] = meta_dict['MSL_alt']
-            meta_dict['MSL_bin_alt'][
-                'notes'] = 'Binned by GeospaceDataManagement'
-
-        # Add the meta data to the output
-        for mkey in meta_dict.keys():
-            if mkey in output.data_vars:
-                output[mkey].attrs = meta_dict[mkey]
+        cdaac.add_cosmic_metadata(fnames, output, unit_label='units',
+                                  name_label='long_name', note_label='notes',
+                                  fill_label='_FillValue')
     else:
         # No data.
         output = xr.Dataset(None)
-
-    return output
-
-
-# Separate routine for doing actual loading. This was broken off from main load
-# because I was playing around with multiprocessor loading.
-# Yielded about 20% improvement in execution time.
-def load_files(files, tag=None, inst_id=None, coords=None):
-    """Load COSMIC data files directly from a given list.
-
-    May be directly called by user, but in general is called by load.  This is
-    separate from the main load function for future support of multiprocessor
-    loading.
-
-    Parameters
-    ----------
-    files : pandas.Series
-        Series of filenames
-    tag : str or NoneType
-        tag or None (default=None)
-    inst_id : str or NoneType
-        satellite id or None (default=None)
-    coords : dict or NoneType
-        Dict keyed by data variable name that stores the coordinate name that
-        should be assigned when loading data. If a variable name not provided
-        will default to 'RO'. (default=None)
-
-    Returns
-    -------
-    output : list of dicts, one per file
-        Object containing satellite data
-
-    """
-    output = [None] * len(files)
-    drop_idx = []
-
-    if coords is None:
-        coords = {}
-
-    # Dict to store information about each data variable and data lengths
-    # from each file loaded.
-    main_dict = {}
-    main_dict_len = {}
-
-    # List of all data variables in the file.
-    data_var_keys = []
-
-    # Iterate through files and load data
-    for (i, fname) in enumerate(files):
-        try:
-            # Open file for access.
-            data = netCDF4.Dataset(fname)
-
-            # Get list of file attributes, which includes information about
-            # where the profile is observed, and store.
-            ncattrsList = data.ncattrs()
-            file_attrs = {}
-            for d in ncattrsList:
-                file_attrs[d] = data.getncattr(d)
-
-            # Get a list of all data variables from the first file only.
-            if i == 0:
-                for key in data.variables.keys():
-                    data_var_keys.append(key)
-                    main_dict[key] = []
-                    main_dict_len[key] = []
-
-            # Load all of the variables in the netCDF.
-            for key in data_var_keys:
-                # Grab data.
-                t_list = data.variables[key][:]
-
-                # Reverse byte order if needed and store.
-                if t_list.dtype.byteorder != '=':
-                    main_dict[key].append(t_list.byteswap().newbyteorder())
-                else:
-                    main_dict[key].append(t_list)
-
-                # Store length of data for the file.
-                main_dict_len[key].append(len(main_dict[key][-1]))
-
-            output[i] = file_attrs
-            data.close()
-
-        except RuntimeError:
-            # Some of the files have zero bytes, which causes a read error.
-            # Store the index of these zero byte files so they can be dropped.
-            drop_idx.append(i)
-
-    # Drop anything that came from the zero byte files.
-    drop_idx.reverse()
-    for i in drop_idx:
-        del output[i]
-
-    # Each GPS occultation has a different number of data points.
-    # Generate numpy arrays based upon the largest size.
-    for key in main_dict_len.keys():
-        main_dict_len[key] = np.max(main_dict_len[key])
-
-    for key in main_dict.keys():
-        data_arr = np.full((len(main_dict[key]), main_dict_len[key]), np.nan)
-        for i in range(len(main_dict[key])):
-            data_arr[i, 0:len(main_dict[key][i])] = main_dict[key][i]
-
-        main_dict[key] = data_arr
-
-    # Collect all simple variable output into a Dataset.
-    output = pds.DataFrame(output).to_xarray()
-    for key in main_dict:
-        if key not in coords:
-            coords[key] = 'RO'
-        output[key] = (['index', coords[key]], main_dict[key])
 
     return output
 

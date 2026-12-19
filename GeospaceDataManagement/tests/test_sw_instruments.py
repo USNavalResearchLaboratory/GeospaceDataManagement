@@ -35,7 +35,10 @@ from GeospaceDataManagement.utils import generate_instrument_list
 # Tell the standard tests which instruments to run each test on.
 # Need to return instrument list for custom tests.
 sw_instruments = generate_instrument_list(inst_loc=gdm.instruments, subset='sw')
-no_sw = False if len(sw_instruments['names']) > 0 else True
+nasa_instruments = generate_instrument_list(inst_loc=gdm.instruments,
+                                            subset='nasa')
+no_sw = False if len(sw_instruments['names']) > 0 and len(
+    nasa_instruments['names']) == 0 else True
 
 
 @pytest.mark.skipif(no_sw, reason="Space Weather test only")

@@ -254,95 +254,16 @@ class Instrument(object):
         self.inst_module = inst_module
 
         if self.inst_module is None:
-            # Use strings to look up module name
-            if isinstance(platform, str) and isinstance(name, str):
-                self.platform = platform.lower()
-                self.name = name.lower()
-
-                if len(self.platform) > 0:
-                    # Look to module for instrument functions and defaults
-                    self._assign_attrs(by_name=True)
-                else:
-                    # Assign defaults since string is empty
-                    self._assign_attrs()
-            elif (platform is None) and (name is None):
-                # Creating "empty" Instrument object with this path
-                self.name = ''
-                self.platform = ''
-                self._assign_attrs()
-            else:
-                raise ValueError(' '.join(('Inputs platform and name must both',
-                                           'be strings, or both None.')))
+            self._assign_inst_module(platform, name)
         else:
-            # Check if user supplied platform or name
-            if isinstance(platform, str) or isinstance(name, str):
-                warnings.warn(" ".join(("inst_module supplied along with",
-                                        "platform/name. Defaulting to",
-                                        "inst_module specification.",
-                                        "platform =", self.inst_module.platform,
-                                        ", name =", self.inst_module.name)),
-                              stacklevel=2)
+            self._assign_platform_name(platform, name)
 
-            # User has provided a module, assign platform and name here
-            for iattr in ['platform', 'name']:
-                if hasattr(self.inst_module, iattr):
-                    setattr(self, iattr,
-                            getattr(self.inst_module, iattr).lower())
-                else:
-                    raise AttributeError(
-                        ''.join(['Supplied module {:}'.format(self.inst_module),
-                                 ' is missing required attribute: ', iattr]))
-
-            # Look to supplied module for instrument functions and non-default
-            # attribute values
-            self._assign_attrs()
+        # Look to supplied module for instrument functions and non-default
+        # attribute values
+        self._assign_attrs()
 
         # Store kwargs, passed to standard routines first
-        self.kwargs = {}
-        self.kwargs_supported = {}
-        self.kwargs_reserved = _reserved_keywords.copy()
-        saved_keys = []
-
-        # Expected function keywords
-        exp_keys = ['list_files', 'load', 'preprocess', 'download',
-                    'list_remote_files', 'clean', 'init', 'concat_data']
-        for fkey in exp_keys:
-            func_name = _kwargs_keys_to_func_name(fkey)
-            func = getattr(self, func_name)
-
-            # Get dict of supported keywords and values
-            default_kwargs = _get_supported_keywords(func)
-
-            # Confirm there are no reserved keywords present
-            for kwarg in kwargs.keys():
-                if kwarg in self.kwargs_reserved:
-                    estr = ''.join(('Reserved keyword "', kwarg, '" is not ',
-                                    'allowed at instantiation.'))
-                    raise ValueError(estr)
-
-            # Check if kwargs are in list
-            good_kwargs = [ckey for ckey in kwargs.keys()
-                           if ckey in default_kwargs]
-
-            # Store appropriate user supplied keywords for this function
-            self.kwargs[fkey] = {gkey: kwargs[gkey] for gkey in good_kwargs}
-
-            # Store all supported keywords for user edification
-            self.kwargs_supported[fkey] = default_kwargs
-
-            # Store keys to support check that all user supplied
-            # keys are used.
-            saved_keys.extend(default_kwargs.keys())
-
-        # Test for user supplied keys that are not used
-        missing_keys = []
-        for custom_key in kwargs:
-            if custom_key not in saved_keys and (custom_key not in exp_keys):
-                missing_keys.append(custom_key)
-
-        if len(missing_keys) > 0:
-            raise ValueError('unknown keyword{:s} supplied: {:}'.format(
-                '' if len(missing_keys) == 1 else 's', missing_keys))
+        self._assign_kwargs(kwargs)
 
         # More reasonable defaults for optional parameters
         self.clean_level = (clean_level.lower() if clean_level is not None
@@ -370,8 +291,7 @@ class Instrument(object):
         # Assign the file format string, if provided by user. This enables
         # users to temporarily put in a new string template for files that may
         # not match the standard names obtained from the download routine.
-        if file_format is not None:
-            self.file_format = file_format
+        self._assign_file_format(file_format)
 
         # Assign an absolute path for files that may not be part of the
         # standard gdm directory structure
@@ -383,51 +303,13 @@ class Instrument(object):
                     data_dir))
             self.data_dir = None
 
-        # Check to make sure value is reasonable
-        if self.file_format is not None:
-            # Check if it is an iterable string
-            if isinstance(self.file_format, str):
-                if any([self.file_format.find("{") < 0,
-                        self.file_format.find("}") < 0]):
-                    raise ValueError(''.join(['Supplied format string must be ',
-                                              'iterable string with key ',
-                                              'formatting [{',
-                                              self.file_format, '}]']))
-            else:
-                raise ValueError(''.join(['Supplied format string must be ',
-                                          'iterable string',
-                                          '[{:}]'.format(self.file_format)]))
-
         # Assign data to null data
         self._null_data = xr.Dataset(None)
         self._data_library = xr.Dataset
         self.data = self._null_data.copy()
 
-        # Nano-kernel processing variables. Feature processes data on each load.
-        self.custom_functions = []
-        self.custom_args = []
-        self.custom_kwargs = []
-
-        # Process provided user input for custom methods, if provided.
-        if custom is not None:
-            # Required keys.
-            req_key = 'function'
-
-            for cust in custom:
-                # Check if required keys present in input.
-                if req_key not in cust:
-                    estr = ''.join(('Input dict to custom is missing the ',
-                                    'required key: ', req_key))
-                    raise ValueError(estr)
-
-                # Set the custom kwargs
-                cust_kwargs = dict()
-                for ckey in cust.keys():
-                    if ckey != req_key:
-                        cust_kwargs[ckey] = cust[ckey]
-
-                # Inputs have been checked, add to Instrument object.
-                self.custom_attach(cust['function'], **cust_kwargs)
+        # Assign the custom functions that are applied on each load call.
+        self._assign_custom(custom)
 
         # Create arrays to store data around loaded day. This enables padding
         # across day breaks with minimal loads
@@ -438,14 +320,7 @@ class Instrument(object):
         self._curr_data = self._null_data.copy()
 
         # Initialize the padding
-        if isinstance(pad, (dt.timedelta, pds.DateOffset)) or pad is None:
-            self.pad = pad
-        elif isinstance(pad, dict):
-            self.pad = pds.DateOffset(**pad)
-        else:
-            raise ValueError(' '.join(['pad must be a dict, NoneType,',
-                                       'datetime.timedelta, or',
-                                       'pandas.DateOffset instance.']))
+        self._assign_pad(pad)
 
         # Instantiate the Files class
         temporary_file_list = not temporary_file_list
@@ -499,12 +374,8 @@ class Instrument(object):
         if not isinstance(other, self.__class__):
             return False
 
-        # Both the same data type, do both have data?
-        if self.empty and other.empty:
-            # This check needed to establish next check
-            pass
-        elif self.empty or other.empty:
-            # Only one has data, exit early.
+        # Both should be full or empty
+        if self.empty != other.empty:
             return False
 
         # If data is the same, check other attributes. Partial functions
@@ -517,14 +388,16 @@ class Instrument(object):
         # If the type is the same then check everything that is attached to
         # the Instrument object. Includes attributes, methods, variables, etc.
         checks = []
-        key_check = []
+        key_check = list(other.__dict__.keys())
         for key in self.__dict__.keys():
-            if key not in ['data', '_null_data', '_next_data',
-                           '_curr_data', '_prev_data']:
-                key_check.append(key)
-                if key in other.__dict__.keys():
-                    if key in partial_funcs:
-                        # Partial function comparison doesn't work directly.
+            if key in key_check:
+                key_check.pop(key_check.index(key))
+                if key not in ['data', '_null_data', '_next_data',
+                               '_curr_data', '_prev_data']:
+                    if key in partial_funcs or isinstance(
+                            self.__dict__[key], dict):
+                        # Partial function and dict comparison doesn't work
+                        # directly. Use a string comparison instead.
                         try:
                             checks.append(str(self.__dict__[key])
                                           == str(other.__dict__[key]))
@@ -533,33 +406,21 @@ class Instrument(object):
                             return False
 
                     else:
-                        # General check for everything else
-                        if isinstance(self.__dict__[key], dict):
-                            try:
-                                checks.append(str(self.__dict__[key])
-                                              == str(other.__dict__[key]))
-                            except AttributeError:
-                                return False
-                        else:
-                            checks.append(np.all(self.__dict__[key]
-                                                 == other.__dict__[key]))
-
+                        checks.append(np.all(self.__dict__[key]
+                                             == other.__dict__[key]))
                 else:
-                    # Both objects don't have the same attached objects
-                    return False
+                    # Data comparison area. Established earlier both have data.
+                    checks.append(xr.Dataset.equals(self.data, other.data))
             else:
-                # Data comparison area. Established earlier both have data.
-                checks.append(xr.Dataset.equals(self.data, other.data))
-
-        # Confirm that other Instrument object doesn't have extra terms
-        for key in other.__dict__.keys():
-            if key not in self.__dict__.keys():
+                # Both objects don't have the same attached objects
                 return False
 
-        # Confirm all checks are True
-        test_data = np.all(checks)
+        # Confirm that other Instrument object doesn't have extra terms
+        if len(key_check) > 0:
+            return False
 
-        return test_data
+        # To be equal, all checks must pass
+        return np.all(checks)
 
     def __repr__(self):
         """Print the basic Instrument properties."""
@@ -579,8 +440,7 @@ class Instrument(object):
         in_kwargs = dict()
 
         for sort_key in self.kwargs.keys():
-            for meth_key in self.kwargs[sort_key]:
-                in_kwargs[meth_key] = self.kwargs[sort_key][meth_key]
+            in_kwargs.update(self.kwargs[sort_key])
 
         # Get the `inst_module` string
         if self.inst_module is None:
@@ -1203,14 +1063,8 @@ class Instrument(object):
         """Empty default method for updatable Instrument methods."""
         pass
 
-    def _assign_attrs(self, by_name=False):
+    def _assign_attrs(self):
         """Assign all external instrument attributes to the Instrument object.
-
-        Parameters
-        ----------
-        by_name : boolean
-            If True, uses `self.platform` and `self.name` to load the
-            Instrument, if False uses inst_module. (default=False)
 
         Raises
         ------
@@ -1246,14 +1100,10 @@ class Instrument(object):
                       '_test_mock_download': False}
 
         # Set method defaults
-        for mname in [mm for val in inst_methods.values() for mm in val]:
-            local_name = _kwargs_keys_to_func_name(mname)
-            setattr(self, local_name, self._pass_method)
+        self._assign_methods(inst_methods, 'method')
 
         # Set function defaults
-        for mname in [mm for val in inst_funcs.values() for mm in val]:
-            local_name = _kwargs_keys_to_func_name(mname)
-            setattr(self, local_name, _pass_func)
+        self._assign_methods(inst_funcs, 'function')
 
         # Set attribute defaults
         for iattr in inst_attrs.keys():
@@ -1263,43 +1113,9 @@ class Instrument(object):
         for iattr in test_attrs.keys():
             setattr(self, iattr, test_attrs[iattr])
 
-        # Get the instrument module information, returning with defaults
-        # if none is supplied
-        if by_name:
-            # gdm platform is reserved for modules within `gdm.instruments`
-            if self.platform == 'gdm':
-                # Look within gdm
-                self.inst_module = importlib.import_module(
-                    ''.join(('.', self.platform, '_', self.name)),
-                    package='GeospaceDataManagement.instruments')
-            else:
-                # Not a native gdm.Instrument. First, get the supporting
-                # instrument module from the gdm registry.
-                user_modules = gdm.params['user_modules']
-                if self.platform not in user_modules.keys():
-                    raise KeyError('unknown platform supplied: {:}'.format(
-                        self.platform))
-
-                if self.name not in user_modules[self.platform].keys():
-                    raise KeyError(''.join(['unknown name supplied: ',
-                                            self.name, ' not assigned to the ',
-                                            self.platform, ' platform']))
-
-                mod = user_modules[self.platform][self.name]
-
-                # Import the registered module. Though modules are checked to
-                # ensure they may be imported when registered, something may
-                # have changed on the system since it was originally checked.
-                try:
-                    self.inst_module = importlib.import_module(mod)
-                except ImportError as ierr:
-                    estr = ' '.join(('unable to locate or import module for',
-                                     'platform {:}, name {:}'))
-                    estr = estr.format(self.platform, self.name)
-                    gdm.logger.error(estr)
-                    raise ImportError(ierr)
-        elif self.inst_module is None:
-            # No module or name info, default pass functions assigned
+        # With no module, the default pass functions are desired and have been
+        # assigned already
+        if self.inst_module is None:
             return
 
         # Check if `tag` and `inst_id` are appropriate for the module
@@ -1320,49 +1136,6 @@ class Instrument(object):
                             'Supported ', tag_id_str))
             raise ValueError(estr)
 
-        # Assign the Instrument methods
-        missing = list()
-        for mstat in inst_methods.keys():
-            for mname in inst_methods[mstat]:
-                if hasattr(self.inst_module, mname):
-                    local_name = _kwargs_keys_to_func_name(mname)
-
-                    # Remote functions are not attached as methods unless
-                    # cast that way, specifically
-                    # https://stackoverflow.com/questions/972/
-                    #         adding-a-method-to-an-existing-object-instance
-                    local_method = types.MethodType(getattr(self.inst_module,
-                                                            mname), self)
-                    setattr(self, local_name, local_method)
-                else:
-                    missing.append(mname)
-                    if mstat == "required":
-                        raise AttributeError(
-                            "".join(['A `', mname, '` method is required',
-                                     ' for every Instrument']))
-
-        if len(missing) > 0:
-            gdm.logger.debug(
-                'Missing Instrument methods: {:}'.format(missing))
-
-        # Assign the Instrument functions
-        missing = list()
-        for mstat in inst_funcs.keys():
-            for mname in inst_funcs[mstat]:
-                if hasattr(self.inst_module, mname):
-                    local_name = _kwargs_keys_to_func_name(mname)
-                    setattr(self, local_name, getattr(self.inst_module, mname))
-                else:
-                    missing.append(mname)
-                    if mstat == "required":
-                        raise AttributeError(
-                            "".join(['A `', mname, '` function is required',
-                                     ' for every Instrument']))
-
-        if len(missing) > 0:
-            gdm.logger.debug(
-                'Missing Instrument methods: {:}'.format(missing))
-
         # Look for instrument default parameters
         missing = list()
         for iattr in inst_attrs.keys():
@@ -1372,11 +1145,364 @@ class Instrument(object):
                 missing.append(iattr)
 
         if len(missing) > 0:
-            gdm.logger.debug(' '.join(['These Instrument attributes kept',
-                                       'their default  values:',
-                                       '{:}'.format(missing)]))
+            gdm.logger.debug(''.join(['These Instrument attributes kept ',
+                                      'their default values: ', repr(missing)]))
 
-        # Check for download flags for tests
+        # Update and check the test suite flags
+        self._check_test_attrs(test_attrs)
+
+        return
+
+    def _assign_inst_module(self, platform, name):
+        """Assign and import the Instrument sub-module.
+
+        Parameters
+        ----------
+        platform : str
+            String denoting instrument platform
+        name : str
+            String denoting instrument name
+
+        Raises
+        ------
+        ImportError
+            If instrument sub-module cannot be imported
+        KeyError, ValueError
+            If an unknown `platform` and `name` combination are supplied
+
+        """
+        # Use strings to look up module name
+        if (platform is None) and (name is None):
+            # Creating "empty" Instrument object with this path
+            self.name = ''
+            self.platform = ''
+            self.inst_module = None
+        elif hasattr(platform, 'lower') and hasattr(name, 'lower'):
+            self.platform = platform.lower()
+            self.name = name.lower()
+
+            if len(self.platform) > 0:
+                # Load the module
+                try:
+                    # Look within GeospaceDataManagement
+                    self.inst_module = importlib.import_module(
+                        ''.join(('.', self.platform, '_', self.name)),
+                        package='GeospaceDataManagement.instruments')
+                except ImportError:
+                    # Not a native gdm.Instrument. First, get the supporting
+                    # instrument module from the gdm registry.
+                    user_modules = gdm.params['user_modules']
+                    if self.platform not in user_modules.keys():
+                        raise KeyError('unknown platform supplied: {:}'.format(
+                            self.platform))
+
+                    if self.name not in user_modules[self.platform].keys():
+                        raise KeyError(''.join([
+                            'unknown name supplied: ', self.name,
+                            ' not assigned to the ', self.platform,
+                            ' platform']))
+
+                    mod = user_modules[self.platform][self.name]
+
+                    # Import the registered module. Though modules are checked
+                    # to ensure they may be imported when registered, something
+                    # may have changed on the system since it was originally
+                    # checked.
+                    try:
+                        self.inst_module = importlib.import_module(mod)
+                    except ImportError as ierr:
+                        estr = ''.join(('unable to locate or import module for',
+                                        ' platform ', self.platform, ', name ',
+                                        self.name))
+                        gdm.logger.error(estr)
+                        raise ImportError(ierr)
+            else:
+                # Assign defaults since string is empty
+                self.inst_module = None
+        else:
+            raise ValueError(' '.join(('Inputs platform and name must both',
+                                       'be strings, or both None.')))
+        return
+
+    def _assign_methods(self, func_dict, pass_type):
+        """Assign functions from a sub-module as Instrument methods.
+
+        Parameters
+        ----------
+        func_dict : dict
+            Dict with keys 'required' and 'optional' and values as a list
+            of the function names to assign.
+        pass_type : str
+            String specifying 'function' or 'method'
+
+        Raises
+        ------
+        KeyError
+            If unknown platform or name supplied
+        ImportError
+            If there was an error importing the instrument module
+        AttributeError
+            If a required Instrument method is missing
+
+        """
+        # Set method defaults
+        for mname in [mm for val in func_dict.values() for mm in val]:
+            local_name = _kwargs_keys_to_func_name(mname)
+            setattr(self, local_name, self._pass_method
+                    if pass_type.lower() == 'method' else _pass_func)
+
+        # With no module, the default pass functions are desired and have been
+        # assigned already
+        if self.inst_module is None:
+            return
+
+        # Assign the Instrument methods
+        missing = list()
+        for mstat in func_dict.keys():
+            for mname in func_dict[mstat]:
+                if hasattr(self.inst_module, mname):
+                    local_name = _kwargs_keys_to_func_name(mname)
+
+                    if pass_type.lower() == 'method':
+                        # Remote functions are not attached as methods unless
+                        # cast that way, specifically
+                        # https://stackoverflow.com/questions/972/
+                        #         adding-a-method-to-an-existing-object-instance
+                        local_method = types.MethodType(
+                            getattr(self.inst_module, mname), self)
+                    else:
+                        local_method = getattr(self.inst_module, mname)
+
+                    # Both methods and functions may now be attached
+                    setattr(self, local_name, local_method)
+                else:
+                    missing.append(mname)
+                    if mstat == "required":
+                        raise AttributeError("".join([
+                            'A `', mname, '` ', pass_type,
+                            ' is required for every Instrument']))
+
+        if len(missing) > 0:
+            gdm.logger.debug('Missing Instrument {:}: {:}'.format(
+                pass_type, missing))
+
+        return
+
+    def _assign_pad(self, pad):
+        """Assign the pad attribute using the supplied input.
+
+        Parameters
+        ----------
+        pad :  pds.DateOffset, dict, or NoneType
+            Length of time to pad the begining and end of loaded data for
+            time-series processing. Extra data is removed after applying all
+            custom functions. Dictionary, if supplied, is simply passed to
+            pds.DateOffset.
+
+        Raises
+        ------
+        TypeError
+            If the input is of an unsupported type
+
+        """
+        if isinstance(pad, (dt.timedelta, pds.DateOffset)) or pad is None:
+            self.pad = pad
+        elif isinstance(pad, dict):
+            self.pad = pds.DateOffset(**pad)
+        else:
+            raise TypeError(' '.join(['pad must be a dict, NoneType,',
+                                      'datetime.timedelta, or',
+                                      'pandas.DateOffset instance.']))
+        return
+
+    def _assign_platform_name(self, platform, name):
+        """Assign the platform and name using the instrument module.
+
+        Parameters
+        ----------
+        platform : str
+            String denoting instrument platform
+        name : str
+            String denoting instrument name
+
+        Raises
+        ------
+        AttributeError
+            If the Instrument module is missing `platform` or `name`
+
+        """
+        # User has provided a module, assign platform and name here
+        for iattr in ['platform', 'name']:
+            if hasattr(self.inst_module, iattr):
+                setattr(self, iattr,
+                        getattr(self.inst_module, iattr).lower())
+            else:
+                raise AttributeError(
+                    ''.join(['Supplied module {:}'.format(self.inst_module),
+                             ' is missing required attribute: ', iattr]))
+
+        # Check for consistency if user supplied a platform or name
+        if isinstance(platform, str) and platform.lower() != self.platform:
+            warnings.warn("".join(("inst_module supplied along with platform. ",
+                                   "Defaulting to inst_module specification: ",
+                                   "platform = ", self.inst_module.platform,
+                                   ", not platform = ", platform)),
+                          stacklevel=2)
+
+        if isinstance(name, str) and name.lower() != self.name:
+            warnings.warn("".join(("inst_module supplied along with name. ",
+                                   "Defaulting to inst_module specification: ",
+                                   "name = ", self.inst_module.name,
+                                   ", not name =", name)), stacklevel=2)
+
+        return
+
+    def _assign_kwargs(self, kwargs):
+        """Assign the standard and custom kwargs to the Instrument.
+
+        Parameters
+        ----------
+        kwargs : dict
+            Keyword arguments passed to the Instrument upon instantiation
+
+        Raises
+        ------
+        ValueError
+            If a reserved or unknown kwarg is supplied
+
+        """
+        # Store kwargs, passed to standard routines first
+        self.kwargs = {}
+        self.kwargs_supported = {}
+        self.kwargs_reserved = _reserved_keywords.copy()
+        saved_keys = []
+
+        # Expected function keywords
+        exp_keys = ['list_files', 'load', 'preprocess', 'download',
+                    'list_remote_files', 'clean', 'init', 'concat_data']
+        for fkey in exp_keys:
+            func_name = _kwargs_keys_to_func_name(fkey)
+            func = getattr(self, func_name)
+
+            # Get dict of supported keywords and values
+            default_kwargs = _get_supported_keywords(func)
+
+            # Confirm there are no reserved keywords present
+            for kwarg in kwargs.keys():
+                if kwarg in self.kwargs_reserved:
+                    estr = ''.join(('Reserved keyword "', kwarg, '" is not ',
+                                    'allowed at instantiation.'))
+                    raise ValueError(estr)
+
+            # Check if kwargs are in list
+            good_kwargs = [ckey for ckey in kwargs.keys()
+                           if ckey in default_kwargs]
+
+            # Store appropriate user supplied keywords for this function
+            self.kwargs[fkey] = {gkey: kwargs[gkey] for gkey in good_kwargs}
+
+            # Store all supported keywords for user edification
+            self.kwargs_supported[fkey] = default_kwargs
+
+            # Store keys to support check that all user supplied
+            # keys are used.
+            saved_keys.extend(default_kwargs.keys())
+
+        # Test for user supplied keys that are not used
+        missing_keys = []
+        for custom_key in kwargs:
+            if custom_key not in saved_keys and (custom_key not in exp_keys):
+                missing_keys.append(custom_key)
+
+        if len(missing_keys) > 0:
+            raise ValueError('unknown keyword{:s} supplied: {:}'.format(
+                '' if len(missing_keys) == 1 else 's', missing_keys))
+
+        return
+
+    def _assign_file_format(self, file_format):
+        """Assign the file format.
+
+        Parameters
+        ----------
+        file_format : str or NoneType
+            File naming structure in string format.  Variables such as `year`,
+            `month`, `day`, etc. will be filled in as needed using python
+            string formatting.  The default file format structure is supplied
+            in the instrument `list_files` routine. See
+            `gdm.utils.files.parse_delimited_filenames` and
+            `gdm.utils.files.parse_fixed_width_filenames` for more information.
+
+        Raises
+        ------
+        ValueError
+            If the supplied string is the wrong format.
+
+        """
+        # Assign the file format string, if provided by user. This enables
+        # users to temporarily put in a new string template for files that may
+        # not match the standard names obtained from the download routine.
+        if file_format is not None:
+            self.file_format = file_format
+
+            # Check to make sure value is reasonable and is an iterable string
+            if isinstance(self.file_format, str):
+                if any([self.file_format.find("{") < 0,
+                        self.file_format.find("}") < 0]):
+                    raise ValueError(''.join(['Supplied format string must be ',
+                                              'iterable string with key ',
+                                              'formatting [{',
+                                              self.file_format, '}]']))
+            else:
+                raise ValueError(''.join(['Supplied format string must be ',
+                                          'iterable string',
+                                          '[{:}]'.format(self.file_format)]))
+        return
+
+    def _assign_custom(self, custom):
+        """Assign the custom functions, args, and kwargs.
+
+        Parameters
+        ----------
+        custom : list or NoneType
+            Input list containing dicts of inputs for `custom_attach` method
+            inputs that may be applied or None
+
+        """
+        # Initialize the list of custom functions, args, and kwargs
+        self.custom_functions = []
+        self.custom_args = []
+        self.custom_kwargs = []
+
+        # Process provided user input for custom methods, if provided.
+        if custom is not None:
+            # Required keys.
+            req_key = 'function'
+
+            for cust in custom:
+                # Check if required keys present in input.
+                if req_key not in cust:
+                    estr = ''.join(('Input dict to custom is missing the ',
+                                    'required key: ', req_key))
+                    raise ValueError(estr)
+
+                # Set the custom kwargs
+                cust_kwargs = {ckey: cust[ckey] for ckey in cust.keys()
+                               if ckey != req_key}
+
+                # Inputs have been checked, add to Instrument object.
+                self.custom_attach(cust['function'], **cust_kwargs)
+        return
+
+    def _check_test_attrs(self, test_attrs):
+        """Update the assigned test attributes to have the desired flags.
+
+        Parameters
+        ----------
+        test_attrs : dict
+            Dictionary with hidden Instrument attributes used in the test suite
+
+        """
         missing = list()
         for iattr in test_attrs.keys():
             # Check and see if this instrument has the desired test flag
@@ -1397,9 +1523,45 @@ class Instrument(object):
                 missing.append(iattr)
 
         if len(missing) > 0:
-            gdm.logger.debug(' '.join(['These Instrument test attributes',
-                                       'kept their default  values:',
-                                       '{:}'.format(missing)]))
+            gdm.logger.debug(''.join(['These Instrument test attributes',
+                                      'kept their default values: ',
+                                      repr(missing)]))
+        return
+
+    def _concat_data(self, new_data, fill_label='fill_val', **kwargs):
+        """Concatonate Datasets using the standard method.
+
+        Parameters
+        ----------
+        new_data : xarray.Dataset or list-like of such objects
+            New data objects to be concatonated
+        fill_label : str
+            Meta data label for fill values (default='fill_val')
+        **kwargs : dict
+            Optional keyword arguments passed to xr.concat
+
+        """
+        # There is no custom concat function, use the GeospaceDataManagement
+        # standard method. Start by ensuring the dimensions are equal.
+        equal_dims = True
+        idat = 0
+        while idat < len(new_data) - 1 and equal_dims:
+            if new_data[idat].sizes != new_data[idat + 1].sizes:
+                equal_dims = False
+            idat += 1
+
+        if not equal_dims:
+            # Update the dimensions, padding data where necessary
+            new_data = gdm.utils.coords.expand_xarray_dims(
+                new_data, exclude_dims=[self.index.name],
+                fill_label=fill_label)
+
+        # Specify the dimension, if not otherwise specified
+        if 'dim' not in kwargs:
+            kwargs['dim'] = self.index.name
+
+        # Assign the concatenated data to the instrument
+        self.data = xr.concat(new_data, **kwargs)
         return
 
     def _load_data(self, date=None, fid=None, inc=None, load_kwargs=None):
@@ -1421,7 +1583,7 @@ class Instrument(object):
         Returns
         -------
         data : pds.DataFrame or xr.Dataset
-            gdm data
+            Data, optionally with meta data
 
         Raises
         ------
@@ -1438,6 +1600,7 @@ class Instrument(object):
 
         date = gdm.utils.time.filter_datetime_input(date)
 
+        # Get the filenames that should be loaded
         if fid is not None:
             # Get filename based off of index value. Inclusive loading on
             # filenames per construction below.
@@ -1447,6 +1610,7 @@ class Instrument(object):
         else:
             raise ValueError('Must supply either a date or file id number.')
 
+        # If there are files to load, do it here
         if len(fname) > 0:
             load_fname = [os.path.join(self.files.data_path, f) for f in fname]
             try:
@@ -1456,15 +1620,43 @@ class Instrument(object):
             except pds.errors.OutOfBoundsDatetime:
                 bad_datetime = True
                 data = self._null_data.copy()
-
         else:
             bad_datetime = False
             data = self._null_data.copy()
 
+        # Check the loaded data and ensure it is the correct type
+        data = self._check_loaded_data(data, fname, date, bad_datetime)
+        return data
+
+    def _check_loaded_data(self, data, fname, date, bad_datetime):
+        """Check the data type after it is loaded.
+
+        Parameters
+        ----------
+        data : pds.DataFrame or xr.Dataset
+            Data, optionally with meta data
+        fname : pds.DataFrame
+            DataFrame of filenames
+        date : dt.datetime or NoneType
+            File date (default=None)
+        bad_datetime : bool
+            Flag indicating whether or not the timestamps are good
+
+        Returns
+        -------
+        data : xr.Dataset
+            Data, optionally with meta data
+
+        Raises
+        ------
+        TypeError
+            If the loaded data cannot be coerced into the desired type
+
+        """
+        # Initialize the logging output string
         output_str = '{platform} {name} {tag} {inst_id}'
-        output_str = output_str.format(platform=self.platform,
-                                       name=self.name, tag=self.tag,
-                                       inst_id=self.inst_id)
+        output_str = output_str.format(platform=self.platform, name=self.name,
+                                       tag=self.tag, inst_id=self.inst_id)
 
         # Check that data are the data types we expect
         if not isinstance(data, self._data_library) and hasattr(
@@ -1575,6 +1767,177 @@ class Instrument(object):
             load_data_kwargs['fid'] = self._fid - self.load_step - 1
 
         return self._load_data(**load_data_kwargs)
+
+    def _next_date(self, verify_pad=False):
+        """Iterate forward through the data loaded in Instrument object by date.
+
+        Parameters
+        ----------
+        verify_pad : bool
+            Passed to `self.load()`. If True, then padded data within
+            the load method will be retained. (default=False)
+
+        Notes
+        -----
+        If there were no previous calls to load then the first day will be
+        loaded. The bounds of iteration are set by the `bounds` attribute.
+
+        """
+        if self.date is not None:
+            # Data is already loaded in `.data`
+            idx, = np.where(self.date == self._iter_list)
+            if len(idx) == 0:
+                estr = ''.join(('Unable to find loaded date in the supported ',
+                                'iteration list. Please check the Instrument ',
+                                'bounds, `self.bounds` for supported iteration',
+                                'ranges.'))
+                raise StopIteration(estr)
+            elif idx[-1] >= len(self._iter_list) - 1:
+                # Gone too far!
+                raise StopIteration('Outside the set date boundaries.')
+            else:
+                # Not going past the last day, safe to move forward
+                date = self._iter_list[idx[0] + 1]
+                end_date = date + self._iter_width
+        else:
+            # No data currently loaded, start at the beginning
+            date = self._iter_list[0]
+            end_date = date + self._iter_width
+
+        # Perform load
+        self.load(date=date, end_date=end_date, verifyPad=verify_pad)
+        return
+
+    def _next_file(self, verify_pad=False):
+        """Iterate forward through the data loaded in Instrument object by file.
+
+        Parameters
+        ----------
+        verify_pad : bool
+            Passed to `self.load()`. If True, then padded data within
+            the load method will be retained. (default=False)
+
+        Notes
+        -----
+        If there were no previous calls to load then the first file will be
+        loaded. The bounds of iteration are set by the `bounds` attribute.
+
+        """
+        if self._fid is not None:
+            # Data already loaded in `.data`. Step size is always accounted
+            # for in the list of files. Get location of current file in
+            # iteration list.
+            idx = None
+            fname = self.files[self._fid]
+            for i, name in enumerate(self._iter_list):
+                if name == fname:
+                    idx = i
+                    break
+
+            if idx is None:
+                estr = ''.join(('Unable to find loaded filename in the ',
+                                'supported iteration list. Please check the ',
+                                'Instrument bounds, `self.bounds` for ',
+                                'supported iteration ranges.'))
+                raise StopIteration(estr)
+            elif idx >= len(self._iter_list) - 1:
+                raise StopIteration('Outside the set file boundaries.')
+
+            fname = self._iter_list[idx + 1]
+        else:
+            # No data loaded yet, start with the first file
+            fname = self._iter_list[0]
+
+        # Get location for second file. Note a width of 1 loads single file.
+        # Load range of files.
+        nfid = self.files.get_index(fname) + self._iter_width - 1
+        self.load(fname=fname, stop_fname=self.files[nfid],
+                  verifyPad=verify_pad)
+        return
+
+    def _prev_date(self, verify_pad=False):
+        """Iterate backwards through the data in Instrument object by date.
+
+        Parameters
+        ----------
+        verify_pad : bool
+            Passed to `self.load()`. If True, then padded data within
+            the load method will be retained. (default=False)
+
+        Notes
+        -----
+        If there were no previous calls to load then the first day will be
+        loaded. Bounds of iteration and iteration type are set by `self.bounds`.
+
+        """
+        if self.date is not None:
+            # Some data has already been loaded in `self.data`
+            idx, = np.where(self._iter_list == self.date)
+            if len(idx) == 0:
+                estr = ''.join(('Unable to find loaded date in the supported ',
+                                'iteration list. Please check the Instrument ',
+                                'bounds, `self.bounds` for supported iteration',
+                                'ranges.'))
+                raise StopIteration(estr)
+            elif idx[0] == 0:
+                # We have gone too far!
+                raise StopIteration('Outside the set date boundaries.')
+            else:
+                # Not on first day, safe to move backward
+                date = self._iter_list[idx[0] - 1]
+                end_date = self._iter_list[idx[0] - 1] + self._iter_width
+                self.load(date=date, end_date=end_date, verifyPad=verify_pad)
+        else:
+            # No data currently loaded, start at the end
+            end_date = self._iter_list[-1] + self._iter_width
+            date = self._iter_list[-1]
+            self.load(date=date, end_date=end_date, verifyPad=verify_pad)
+
+        return
+
+    def _prev_file(self, verify_pad=False):
+        """Iterate backwards through the data in Instrument object by file.
+
+        Parameters
+        ----------
+        verify_pad : bool
+            Passed to `self.load()`. If True, then padded data within
+            the load method will be retained. (default=False)
+
+        Notes
+        -----
+        If there were no previous calls to load then the first file will be
+        loaded. Bounds of iteration and iteration type are set by `self.bounds`.
+
+        """
+        if self._fid is not None:
+            # Find location of the desired file, recall that step size is
+            # already accounted for when createing the iteration file list
+            idx = None
+            fname = self.files[self._fid]
+            for i, name in enumerate(self._iter_list):
+                if name == fname:
+                    idx = i
+                    break
+
+            if idx is None:
+                estr = ''.join(('Unable to find loaded filename in the ',
+                                'supported iteration list. Please check the ',
+                                'Instrument bounds, `self.bounds` for',
+                                ' supported iteration ranges.'))
+                raise StopIteration(estr)
+            elif idx == 0:
+                raise StopIteration('Outside the set file boundaries.')
+
+            fname = self._iter_list[idx - 1]
+        else:
+            fname = self._iter_list[-1]
+
+        nfid = self.files.get_index(fname) + self._iter_width - 1
+        self.load(fname=fname, stop_fname=self.files[nfid],
+                  verifyPad=verify_pad)
+
+        return
 
     def _set_load_parameters(self, date=None, fid=None):
         """Set the necesssary load attributes.
@@ -1711,6 +2074,715 @@ class Instrument(object):
 
         return data, data_type, datetime_flag
 
+    def _get_file_freq(self):
+        """Calculate the desired file frequency based on the index."""
+        # Start with the default
+        file_freq = '1D'
+
+        # If a file frequency is specified, try and use that instead
+        if hasattr(self.files.files.index, "freqstr"):
+            if self.files.files.index.freqstr is None:
+                if len(self.files.files.index) > 1:
+                    # The frequency needs to be calculated
+                    file_freq = gdm.utils.time.calc_freq(
+                        self.files.files.index)
+            else:
+                # Update using a valid frequency string
+                file_freq = self.files.files.index.freqstr
+
+            # Force minimum file frequency to be 1D
+            common_dt = pds.to_datetime("2000-01-01")
+            min_freq_dt = common_dt + pds.tseries.frequencies.to_offset('1D')
+            file_freq_dt = common_dt + pds.tseries.frequencies.to_offset(
+                file_freq)
+            if file_freq_dt < min_freq_dt:
+                file_freq = '1D'
+
+        return file_freq
+
+    def _set_bounds_no_times(self, file_freq):
+        """Set the bounds attributes without any time constraints.
+
+        Parameters
+        ----------
+        file_freq : str
+            String in pandas format specifying the file frequency.
+
+        """
+        # Set default using first and last file date
+        self._iter_start = [self.files.start_date]
+        self._iter_stop = [self.files.stop_date]
+        self._iter_type = 'date'
+
+        # Set the hidden iteration parameters if not specified
+        if self._iter_step is None:
+            self._iter_step = file_freq
+
+        if self._iter_width is None:
+            self._iter_width = pds.tseries.frequencies.to_offset(file_freq)
+
+        if self._iter_start[0] is not None:
+            # There are files. Use those dates.
+            ustops = [istop - self._iter_width
+                      + pds.tseries.frequencies.to_offset(self._iter_step)
+                      for istop in self._iter_stop]
+            ufreq = self._iter_step
+            self._iter_list = gdm.utils.time.create_date_range(
+                self._iter_start, ustops, freq=ufreq)
+        else:
+            # Instrument has no files
+            self._iter_list = []
+
+        return
+
+    def _set_bounds_times(self, start, stop):
+        """Set the bounds start and stop attributes with time constraints.
+
+        Parameters
+        ----------
+        start : value-like or list-like
+            Provided start values
+        stop : value-like or list-like
+            Provided paired stop values
+
+        Raises
+        ------
+        ValueError
+            If `start` and `stop` don't have the same number of elements and
+            the same types
+
+        """
+        # User provided some inputs, ensure always a 1D list
+        self._iter_start = gdm.utils.listify(start)
+        self._iter_stop = gdm.utils.listify(stop)
+
+        # Check equal number of elements
+        if len(self._iter_start) != len(self._iter_stop):
+            raise ValueError(
+                'Both start and stop must have the same number of elements')
+
+        # Check everything is the same type
+        for lstart, lstop in zip(self._iter_start, self._iter_stop):
+            if not isinstance(lstart, type(lstop)) or not isinstance(
+                    lstart, type(self._iter_start[0])):
+                # Method allows for inputs like inst.bounds = (start, None)
+                # and bounds will fill the `None` with actual start or stop.
+                # Allow for a Nonetype only if length is one.
+                if len(self._iter_start) == 1 and (start is None):
+                    # We are good on type change, start is None, no error
+                    break
+                elif len(self._iter_stop) == 1 and (stop is None):
+                    # We are good on type change, stop is None, no error
+                    break
+                raise ValueError(
+                    'Start and stop items must all be of the same type')
+
+        return
+
+    def _set_bounds_file(self, file_freq):
+        """Set the bounds attributes using file names.
+
+        Parameters
+        ----------
+        file_freq : str
+            String in pandas format specifying the file frequency.
+
+        Raises
+        ------
+        ValueError
+            If boundary starting and stoping files are not in increasing time
+            order
+
+        """
+        # One of the inputs is a string
+        self._iter_type = 'file'
+
+        # The starting and stoping values may either be a string with a filename
+        # or None. Replace any NoneTypes with the first or last filename, as
+        # appropriate.
+        if self._iter_start[0] is None:
+            self._iter_start = [self.files[0]]
+
+        if self._iter_stop[0] is None:
+            self._iter_stop = [self.files[-1]]
+
+        # Default step size
+        if self._iter_step is None:
+            self._iter_step = 1
+
+        if type(self._iter_step) not in [int, np.int32, np.int64]:
+            # Convert from a frequency string to an index
+            soff = pds.tseries.frequencies.to_offset(self._iter_step)
+            foff = pds.tseries.frequencies.to_offset(file_freq)
+            self._iter_step = int(soff.n / foff.n)
+
+        # Default window size
+        if self._iter_width is None:
+            self._iter_width = 1
+
+        self._iter_list = []
+        for istart, istop in zip(self._iter_start, self._iter_stop):
+            # Ensure istart begins before istop. Get the index of
+            # the file start/stop times from main file list.
+            start_idx = self.files.get_index(istart)
+            stop_idx = self.files.get_index(istop)
+            if stop_idx < start_idx:
+                estr = ''.join(('Bounds must be in increasing date order. ',
+                                istart, ' occurs after ', istop))
+                raise ValueError(estr)
+
+            # Account for width of load. Don't extend past bound.
+            stop_idx = stop_idx - self._iter_width + 1
+
+            # Stop index is exclusive when called this way, pad by 1
+            itemp = self.files.files.values[start_idx:(stop_idx + 1)]
+
+            # Downselect based on step size
+            itemp = itemp[::self._iter_step]
+            self._iter_list.extend(itemp)
+
+        return
+
+    def _set_bounds_date(self, file_freq):
+        """Set the bounds attributes using dates.
+
+        Parameters
+        ----------
+        file_freq : str
+            String in pandas format specifying the file frequency.
+
+        Raises
+        ------
+        ValueError
+            If any start dates occur after a paired stop date.
+
+        """
+        self._iter_type = 'date'
+
+        # Start and stop dates on `self.files` are already filtered to
+        # include only year, month, and day
+        if self._iter_start[0] is None:
+            self._iter_start = [self.files.start_date]
+
+        if self._iter_stop[0] is None:
+            self._iter_stop = [self.files.stop_date]
+
+        # Default step size
+        if self._iter_step is None:
+            self._iter_step = file_freq
+
+        # Default window size
+        if self._iter_width is None:
+            self._iter_width = pds.tseries.frequencies.to_offset(file_freq)
+
+        # Identify start/stop pairings that lie outside of the file list
+        good_bounds = list()
+        for i, start in enumerate(self._iter_start):
+            # Check that the inputs are in a reasonable order
+            if start > self._iter_stop[i]:
+                estr = ''.join(('Bounds must be set in increasing date order. ',
+                                start.strftime('%d %B %Y'), ' is later than ',
+                                self._iter_stop[i].strftime('%d %B %Y')))
+                raise ValueError(estr)
+
+            # Ensure there are files
+            if self.files.stop_date is not None:
+                # Ensure the start and stop times intersect with the file list
+                if all([start <= self.files.stop_date,
+                        self._iter_stop[i] >= self.files.start_date]):
+                    good_bounds.append(i)
+
+        if len(good_bounds) > 0:
+            # Create list-like of dates for iteration
+            self._iter_start = list(gdm.utils.time.filter_datetime_input(
+                np.array(self._iter_start)[good_bounds]))
+            self._iter_stop = list(gdm.utils.time.filter_datetime_input(
+                np.array(self._iter_stop)[good_bounds]))
+            file_inc = pds.tseries.frequencies.to_offset(file_freq)
+
+            # Account for width of load. Don't extend past bound. To avoid
+            # pandas shenanigans, only perform adjustments to the stop time if
+            # the file width and file increment are unequal
+            ustops = [stop if self._iter_width == file_inc else stop
+                      - self._iter_width + file_inc for stop in self._iter_stop]
+
+            # Date range is inclusive, no need to pad.
+            self._iter_list = pds.DatetimeIndex(
+                gdm.utils.time.create_date_range(self._iter_start, ustops,
+                                                 freq=self._iter_step))
+        else:
+            self._iter_list = pds.DatetimeIndex([])
+
+        return
+
+    def _update_default_bounds(self):
+        """After downloading files update the bounds to the new range."""
+
+        if len(self.bounds[0]) == 1:
+            # Get current bounds
+            curr_bound = self.bounds
+            if self._iter_type == 'date':
+                if all([curr_bound[0][0] == self.files.start_date,
+                        curr_bound[1][0] == self.files.stop_date]):
+                    gdm.logger.info('Updating instrument object bounds by date')
+                    self.bounds = (self.files.start_date, self.files.stop_date,
+                                   curr_bound[2], curr_bound[3])
+            elif self._iter_type == 'file':
+                # Account for the fact the file datetimes may not land exactly
+                # at the start or end of a day.
+                dsel1 = slice(self.files.start_date, self.files.start_date
+                              + dt.timedelta(hours=23, minutes=59, seconds=59))
+                dsel2 = slice(self.files.stop_date, self.files.stop_date
+                              + dt.timedelta(hours=23, minutes=59, seconds=59))
+                if all([curr_bound[0][0] == self.files[dsel1].iloc[0],
+                        curr_bound[1][0] == self.files[dsel2].iloc[-1]]):
+                    gdm.logger.info('Updating instrument object bounds by file')
+                    dsel1 = slice(self.files.start_date, self.files.start_date
+                                  + dt.timedelta(hours=23, minutes=59,
+                                                 seconds=59))
+                    dsel2 = slice(self.files.stop_date, self.files.stop_date
+                                  + dt.timedelta(hours=23, minutes=59,
+                                                 seconds=59))
+                    self.bounds = (self.files[dsel1].iloc[0],
+                                   self.files[dsel2].iloc[-1],
+                                   curr_bound[2], curr_bound[3])
+        else:
+            gdm.logger.info(''.join(['Custom bounds detected, not updating ',
+                                     'bounds to reflect new data coverage']))
+        return
+
+    def _update_load_parameters(self, yr=None, doy=None, end_yr=None,
+                                end_doy=None, date=None, end_date=None,
+                                fname=None, stop_fname=None):
+        """Update the Instrument parameters needed for the `load` method.
+
+        Parameters
+        ----------
+        yr : int or NoneType
+            Year for desired data. gdm will load all files with an
+            associated date between `yr`, `doy` and `yr`, `doy` + 1.
+            (default=None)
+        doy : int or NoneType
+            Day of year for desired data. Must be present with `yr` input.
+            (default=None)
+        end_yr : int or NoneType
+            Used when loading a range of dates, from `yr`, `doy` to `end_yr`,
+            `end_doy` based upon the dates associated with the Instrument's
+            files. Date range is inclusive for `yr`, `doy` but exclusive for
+            `end_yr`, `end_doy`. (default=None)
+        end_doy : int or NoneType
+            Used when loading a range of dates, from `yr`, `doy` to `end_yr`,
+            `end_doy` based upon the dates associated with the Instrument's
+            files. Date range is inclusive for `yr`, `doy` but exclusive for
+            `end_yr`, `end_doy`. (default=None)
+        date : dt.datetime or NoneType
+            Date to load data. gdm will load all files with an associated
+            date between `date` and `date` + 1 day. (default=None)
+        end_date : dt.datetime or NoneType
+            Used when loading a range of data from `date` to `end_date` based
+            upon the dates associated with the Instrument's files. Date range
+            is inclusive for `date` but exclusive for `end_date`. (default=None)
+        fname : str or NoneType
+            Filename to be loaded (default=None)
+        stop_fname : str or NoneType
+            Used when loading a range of filenames from `fname` to `stop_fname`,
+            inclusive. (default=None)
+
+        Returns
+        -------
+        curr : dt.datetime or int
+            Current date or file ID for loading
+
+        Raises
+        ------
+        TypeError
+            For incomplete or incorrect input
+        ValueError
+            For input incompatible with Instrument set-up
+
+        """
+        if yr is not None and doy is not None:
+            # Verify arguments make sense, in context
+            gdm.utils.time.eval_doy(doy)
+            _check_load_arguments_none([fname, stop_fname, date, end_date],
+                                       raise_error=True)
+
+            # Convert yr/doy to a date
+            date = dt.datetime.strptime("{:.0f} {:.0f}".format(yr, doy),
+                                        "%Y %j")
+            self._set_load_parameters(date=date, fid=None)
+
+            if end_yr is None and end_doy is None:
+                # Increment end by a day if none supplied
+                self.load_step = dt.timedelta(days=1)
+            elif end_yr is not None and end_doy is not None:
+                gdm.utils.time.eval_doy(end_doy)
+
+                # Set the ending date, datetime will roll over if not leap year
+                end_date = dt.datetime.strptime(
+                    "{:.0f} {:.0f}".format(end_yr, end_doy), "%Y %j")
+                self.load_step = end_date - date
+            else:
+                estr = 'Both end_yr and end_doy must be set, or neither.'
+                raise ValueError(estr)
+
+            curr = self.date
+
+        elif date is not None:
+            # Verify arguments make sense, in context
+            _check_load_arguments_none([fname, stop_fname, yr, doy, end_yr,
+                                        end_doy], raise_error=True)
+
+            # Ensure date portion from user is only year, month, day
+            self._set_load_parameters(date=date, fid=None)
+            date = gdm.utils.time.filter_datetime_input(date)
+
+            # Increment after determining the desired step size
+            self.load_step = dt.timedelta(days=1) if end_date is None else (
+                end_date - date)
+            curr = date
+
+        elif fname is not None:
+            # Verify arguments make sense, in context
+            _check_load_arguments_none([yr, doy, end_yr, end_doy, date,
+                                        end_date], raise_error=True)
+
+            # Date will have to be set later by looking at the data
+            self._set_load_parameters(date=None,
+                                      fid=self.files.get_index(fname))
+
+            # Check for loading by file range
+            if stop_fname is None:
+                # Increment one file at a time
+                self.load_step = 0
+            else:
+                # Get index for both files so the delta may be computed
+                self.load_step = self.files.get_index(
+                    stop_fname) - self.files.get_index(fname)
+
+                if self.load_step < 0:
+                    estr = ''.join(('`stop_fname` must occur at a later date ',
+                                    'than `fname`. Swapping filename inputs ',
+                                    'will resolve the error.'))
+                    raise ValueError(estr)
+
+            curr = self._fid.copy()
+
+        elif _check_load_arguments_none([yr, doy, end_yr, end_doy, date,
+                                         end_date, fname, stop_fname]):
+            # Empty call, treat as if all data requested
+            if self.multi_file_day:
+                estr = ''.join(('`load()` is not supported with multi_file_day',
+                                '=True.'))
+                raise ValueError(estr)
+
+            if self.pad is not None:
+                estr = ' '.join(('`load()` is not supported with data padding',
+                                 'enabled.'))
+                raise ValueError(estr)
+
+            date = self.files.files.index[0]
+            end_date = self.files.files.index[-1] + dt.timedelta(days=1)
+
+            self._set_load_parameters(date=date, fid=None)
+            curr = date
+            self.load_step = end_date - date
+        else:
+            estr = 'Unknown or incomplete input combination.'
+            raise TypeError(estr)
+
+        return curr
+
+    def _enforce_monotonically_increasing(self, data, sort_method="sortby"):
+        """Enforce a monotoncally increasing temporal cadence on data.
+
+        Parameters
+        ----------
+        data : xr.Dataset
+            A data set with optional meta data
+        sort_method : str
+            Sort method attribute (default='sortby')
+
+        Returns
+        -------
+        data : xr.Dataset
+            Potentially sorted data with optional meta data
+
+        """
+        # Only sort data if necessary
+        if not self._index(data).is_monotonic_increasing:
+            # Actively discover the time index name for sorting
+            sort_args = self._get_epoch_name_from_data(data=data)
+
+            # Retrieve the sorting function and apply it to the data
+            data = getattr(data, sort_method)(*sort_args)
+
+        return data
+
+    def _increment_load_track(self, curr):
+        """Increment the loading track based on load type.
+
+        Parameters
+        ----------
+        curr : dt.datetime or int
+            Current date or file ID for loading
+
+        """
+        # Make tracking indexes consistent with new loads, as date loading and
+        # file loading have to be treated differently due to change in inclusive
+        # or exclusive range end treatment. Loading by file is inclusive.
+        if self._load_by_date:
+            # Arithmetic uses datetime or DateOffset objects
+            self._next_data_track = curr + self.load_step
+            self._prev_data_track = curr - self.load_step
+        else:
+            # Arithmetic uses integers
+            self._next_data_track = curr + self.load_step + 1
+            self._prev_data_track = curr - self.load_step - 1
+
+        return
+
+    def _get_pad_loop(self, curr):
+        """Determine the pad value for looping data and verify its correctness.
+
+        Parameters
+        ----------
+        curr : dt.datetime or int
+             Current date or file ID
+
+        Returns
+        -------
+        loop_pad : dt.timedelta
+            A time increment
+
+        """
+        # If `pad` or `multi_file_day` is True, need to load three days/files
+        loop_pad = self.pad if self.pad is not None else dt.timedelta(seconds=0)
+
+        # Check for consistency between loading range and data padding, if any
+        if self.pad is not None:
+            if self._load_by_date:
+                if curr + self.load_step < curr + loop_pad:
+                    estr = ''.join(('Data padding window must be shorter than ',
+                                    'data loading window. Load a greater ',
+                                    'range of data or shorten the padding.'))
+                    raise ValueError(estr)
+            else:
+                # Loading by file
+                wstr = ''.join(('Using a data padding window when loading by ',
+                                'file can produce unexpected results whenever',
+                                ' the padding window is longer than the range',
+                                ' of data in a file.'))
+                gdm.logger.warning(wstr)
+
+        return loop_pad
+
+    def _concat_slice_multiday_load(self, first_pad, last_pad, want_last_pad):
+        """Concatonate and slice the multi-day data loaded in.
+
+        Paramters
+        ---------
+        first_pad : dt.datetime
+            Time that the padding should begin
+        last_pad : dt.datetime
+            Time that the padding should end
+        want_last_pad : bool
+            We want the data from the pad for the full load
+
+        """
+        # Pad data based upon passed parameter
+        cdata = list()
+        include = None
+        if not self._empty(self._prev_data) and not self.empty:
+            # __getitem__ is used to handle data slicing
+            pdata = self.__getitem__(slice(first_pad, self.index[0]),
+                                     data=self._prev_data)
+            pindex = self._index(data=pdata)
+
+            # Test the data index, slicing if necessary
+            if len(pindex) > 0:
+                if pindex[-1] == self.index[0]:
+                    pdata = self.__getitem__(slice(-1), data=pdata)
+                cdata.append(pdata)
+                include = 1
+
+        if not self._empty(self._next_data) and not self.empty:
+            # __getitem__ is used to handle data slicing
+            ndata = self.__getitem__(slice(self.index[-1], last_pad),
+                                     data=self._next_data)
+            nindex = self._index(data=ndata)
+
+            # Test the data index, slicing if necessary
+            if len(nindex) > 1:
+                if nindex[0] == self.index[-1]:
+                    ndata = self.__getitem__(slice(1, len(nindex)), data=ndata)
+                cdata.append(ndata)
+                if include is None:
+                    include = 0
+
+        # Concatonate the current, previous, and next data
+        if len(cdata) > 0:
+            self.concat_data(cdata, include=include)
+
+        if len(self.index) > 0:
+            self.data = self[first_pad:last_pad]
+
+            # Want exclusive end slicing behavior from above
+            if not self.empty and (self.index[-1] == last_pad) and (
+                    not want_last_pad):
+                self.data = self[:-1]
+
+        return
+
+    def _multiday_load(self, curr, kwargs):
+        """Load multiple days of data.
+
+        Parameters
+        ----------
+        curr : dt.datetime or int
+            Current date or file ID for loading
+        kwargs : dict
+            Optional loading kwargs
+
+        Returns
+        -------
+        first_time : dt.datetime
+            First time that is loaded
+        last_time : dt.datetime
+            Last time that is loaded
+        want_last_pad : bool
+            We want the data from the pad for the full load
+
+        Raises
+        ------
+        ValueError
+            If the data padding window is not consistent with the data set
+
+        """
+        loop_pad = self._get_pad_loop(curr)
+
+        # If `pad` or `multi_file_day` is True, need to load three days/files
+        if self._empty(self._next_data) and self._empty(self._prev_data):
+            # Data has not already been loaded for previous and next days.
+            # Load data for all three.
+            gdm.logger.debug('Initializing data cache.')
+
+            # Using current date or fid to load today, the day before, and the
+            # day after
+            self._prev_data = self._load_prev(load_kwargs=kwargs)
+            self._curr_data = self._load_data(
+                date=self.date, fid=self._fid, inc=self.load_step,
+                load_kwargs=kwargs)
+            self._next_data = self._load_next(load_kwargs=kwargs)
+        elif self._next_data_track == curr:
+            gdm.logger.debug('Using data cache. Loading next.')
+
+            # Moving forward in time, load the subsequent data and cycle
+            # previous, current, and next data pointers
+            del self._prev_data
+            self._prev_data = self._curr_data
+            self._curr_data = self._next_data
+            self._next_data = self._load_next(load_kwargs=kwargs)
+        elif self._prev_data_track == curr:
+            gdm.logger.debug('Using data cache. Loading previous.')
+
+            # Moving backward in time, load the previous data and cycle
+            # previous, current, and next data pointers
+            del self._next_data
+            self._next_data = self._curr_data
+            self._curr_data = self._prev_data
+            self._prev_data = self._load_prev(load_kwargs=kwargs)
+        else:
+            # Jumped in time or switched from file based to date based access
+            gdm.logger.debug('Resetting data cache.')
+            del self._prev_data, self._curr_data, self._next_data
+
+            self._prev_data = self._load_prev(load_kwargs=kwargs)
+            self._curr_data = self._load_data(
+                date=self.date, fid=self._fid, inc=self.load_step,
+                load_kwargs=kwargs)
+            self._next_data = self._load_next(load_kwargs=kwargs)
+
+        # Make sure datetime indices for all data are monotonically increasing
+        sort_method = 'sortby'
+
+        self._prev_data = self._enforce_monotonically_increasing(
+            self._prev_data, sort_method)
+        self._curr_data = self._enforce_monotonically_increasing(
+            self._curr_data, sort_method)
+        self._next_data = self._enforce_monotonically_increasing(
+            self._next_data, sort_method)
+
+        # Make tracking indexes consistent with new loads, as date loading and
+        # file loading have to be treated differently due to change in inclusive
+        # or exclusive range end treatment. Loading by file is inclusive.
+        self._increment_load_track(curr)
+
+        # Attach data to object
+        if not self._empty(self._curr_data):
+            # The data being added isn't empty, so copy the data values
+            self.data = self._curr_data.copy()
+        else:
+            self.data = self._null_data.copy()
+
+        # Load by file or by date, as specified
+        if self._load_by_date:
+            # Multi-file days can extend past a single day, only want data
+            # from a specific date if loading by day.  Set up times for
+            # the possible data padding coming up.
+            first_time = self.date
+            first_pad = self.date - loop_pad
+            last_time = self.date + self.load_step
+            last_pad = self.date + self.load_step + loop_pad
+            want_last_pad = False
+        elif (not self._load_by_date) and (not self.multi_file_day):
+            # Loading by file, can't be a multi_file-day flag situation
+            first_time = self._index(self._curr_data)[0]
+            first_pad = first_time - loop_pad
+            last_time = self._index(self._curr_data)[-1]
+            last_pad = last_time + loop_pad
+            want_last_pad = True
+        else:
+            raise ValueError("Can't have multi_file_day and load by file.")
+
+        # Pad data based upon passed parameter
+        self._concat_slice_multiday_load(first_pad, last_pad, want_last_pad)
+
+        # Return values needed when trimming the pad after preprocessing and
+        # applyting custom functions
+        return first_time, last_time, want_last_pad
+
+    def _eval_unique_monotonic_increasing(self):
+        """Ensure the loaded data is unique and monotonically increasing.
+
+        Raises
+        ------
+        ValueError
+            If times are not unique or they are not monotonically increasing
+            and the strict_time_flag is set to True.
+
+        """
+        if self.empty:
+            return
+
+        # Ensure data is unique and monotonic. Check occurs after all the data
+        # padding loads, or individual load. Thus, it can potentially check
+        # issues with padding or with raw data.
+        if not (self.index.is_monotonic_increasing and self.index.is_unique):
+            message = ''
+            if not self.index.is_unique:
+                message = ' '.join((message, 'Loaded data is not unique.'))
+            if not self.index.is_monotonic_increasing:
+                message = ' '.join((message, 'Loaded data is not',
+                                   'monotonically increasing. '))
+            if self.strict_time_flag:
+                raise ValueError(' '.join((message, 'To continue to use data,'
+                                           'set inst.strict_time_flag=False',
+                                           'before loading data')))
+            else:
+                warnings.warn(message, stacklevel=2)
+        return
+
     # -----------------------------------------------------------------------
     # Define all accessible methods
 
@@ -1793,230 +2865,50 @@ class Instrument(object):
     def bounds(self, value=None):
         # Set the bounds property.  See property docstring for details.
 
+        # Initalize to the defaults
         if value is None:
-            # User wants defaults
             value = (None, None, None, None)
 
+        # Ensure the correct number of inputs are provided
         if len(value) < 2:
             raise ValueError(' '.join(('Must supply both a start and stop',
                                        'date/file. Supply None if you want the',
                                        'first/last possible.')))
-        elif len(value) == 2:
+        if len(value) > 4:
+            raise ValueError('Too many input arguments.')
+
+        # Assign the values to the desired attributes
+        if len(value) == 2:
             # Includes start and stop only
             self._iter_step = None
             self._iter_width = None
-        elif len(value) == 3:
-            # Also includes step size
-            self._iter_step = value[2]
-            self._iter_width = None
-        elif len(value) == 4:
-            # Also includes loading window (data width)
-            self._iter_step = value[2]
-            self._iter_width = value[3]
         else:
-            raise ValueError('Too many input arguments.')
+            # Also includes step size and loading window (data width)
+            self._iter_step = value[2]
+            self._iter_width = value[3] if len(value) == 4 else None
 
         # Determine the value of the file frequency
-        if hasattr(self.files.files.index, "freqstr"):
-            file_freq = self.files.files.index.freqstr
-            if file_freq is None:
-                if len(self.files.files.index) > 1:
-                    # The frequency needs to be calculated
-                    file_freq = gdm.utils.time.calc_freq(
-                        self.files.files.index)
-                else:
-                    file_freq = '1D'  # This is the gdm default
+        file_freq = self._get_file_freq()
+
+        # Set the start and stop iteration times now that other optional items
+        # have been checked out.
+        if (value[0] is None) and (value[1] is None):
+            self._set_bounds_no_times(file_freq)
         else:
-            file_freq = '1D'  # This is the gdm default
-
-        # Force minimum file frequency to be 1D
-        common_dt = pds.to_datetime("2000-01-01")
-        min_freq_dt = common_dt + pds.tseries.frequencies.to_offset('1D')
-        file_freq_dt = common_dt + pds.tseries.frequencies.to_offset(file_freq)
-        if file_freq_dt < min_freq_dt:
-            file_freq = '1D'
-
-        # Pull out start and stop times now that other optional items have
-        # been checked out.
-        start = value[0]
-        stop = value[1]
-
-        if (start is None) and (stop is None):
-            # Set default using first and last file date
-            self._iter_start = [self.files.start_date]
-            self._iter_stop = [self.files.stop_date]
-            self._iter_type = 'date'
-
-            # Set the hidden iteration parameters if not specified
-            if self._iter_step is None:
-                self._iter_step = file_freq
-
-            if self._iter_width is None:
-                self._iter_width = pds.tseries.frequencies.to_offset(file_freq)
-
-            if self._iter_start[0] is not None:
-                # There are files. Use those dates.
-                ustops = [istop - self._iter_width
-                          + pds.tseries.frequencies.to_offset(self._iter_step)
-                          for istop in self._iter_stop]
-                ufreq = self._iter_step
-                self._iter_list = gdm.utils.time.create_date_range(
-                    self._iter_start, ustops, freq=ufreq)
-            else:
-                # Instrument has no files
-                self._iter_list = []
-        else:
-            # User provided some inputs, ensure always a 1D list
-            starts = gdm.utils.listify(start)
-            stops = gdm.utils.listify(stop)
-
-            # Check equal number of elements
-            if len(starts) != len(stops):
-                estr = ' '.join(('Both start and stop must have the same',
-                                 'number of elements'))
-                raise ValueError(estr)
-
-            # Check everything is the same type
-            base = type(starts[0])
-            for lstart, lstop in zip(starts, stops):
-                etype = type(lstop)
-                check1 = not isinstance(lstart, etype)
-                check2 = not isinstance(lstart, base)
-                if check1 or check2:
-                    # Method allows for inputs like inst.bounds = (start, None)
-                    # and bounds will fill the `None` with actual start or stop.
-                    # Allow for a Nonetype only if length is one.
-                    if len(starts) == 1 and (start is None):
-                        # We are good on type change, start is None, no error
-                        break
-                    elif len(stops) == 1 and (stop is None):
-                        # We are good on type change, stop is None, no error
-                        break
-                    raise ValueError(' '.join(('Start and stop items must all',
-                                               'be of the same type')))
+            self._set_bounds_times(value[0], value[1])
 
             # Set bounds based upon passed data type
-            if isinstance(starts[0], str) or isinstance(stops[0], str):
+            if isinstance(self._iter_start[0],
+                          str) or isinstance(self._iter_stop[0], str):
                 # One of the inputs is a string
-                self._iter_type = 'file'
-
-                # Could be (string, None) or (None, string). Replace None
-                # with first/last, as appropriate.
-                if starts[0] is None:
-                    starts = [self.files[0]]
-
-                if stops[0] is None:
-                    stops = [self.files[-1]]
-
-                # Default step size
-                if self._iter_step is None:
-                    self._iter_step = 1
-
-                if type(self._iter_step) not in [int, np.int32, np.int64]:
-                    # Convert from a frequency string to an index
-                    soff = pds.tseries.frequencies.to_offset(self._iter_step)
-                    foff = pds.tseries.frequencies.to_offset(
-                        self.files.files.index.freq)
-                    self._iter_step = int(soff.n / foff.n)
-
-                # Default window size
-                if self._iter_width is None:
-                    self._iter_width = 1
-
-                self._iter_list = []
-                for istart, istop in zip(starts, stops):
-                    # Ensure istart begins before istop. Get the index of
-                    # the file start/stop times from main file list.
-                    start_idx = self.files.get_index(istart)
-                    stop_idx = self.files.get_index(istop)
-                    if stop_idx < start_idx:
-                        estr = ' '.join(('Bounds must be in increasing date',
-                                         'order.', istart, 'occurs after',
-                                         istop))
-                        raise ValueError(estr)
-
-                    # Account for width of load. Don't extend past bound.
-                    stop_idx = stop_idx - self._iter_width + 1
-
-                    # Stop index is exclusive when called this way, pad by 1
-                    itemp = self.files.files.values[start_idx:(stop_idx + 1)]
-
-                    # Downselect based on step size
-                    itemp = itemp[::self._iter_step]
-                    self._iter_list.extend(itemp)
-
-            elif isinstance(starts[0], dt.datetime) or isinstance(stops[0],
-                                                                  dt.datetime):
+                self._set_bounds_file(file_freq)
+            elif isinstance(self._iter_start[0], dt.datetime) or isinstance(
+                    self._iter_stop[0], dt.datetime):
                 # One of the inputs is a date
-                self._iter_type = 'date'
-
-                if starts[0] is None:
-                    # Start and stop dates on `self.files` already filtered
-                    # to include only year, month, and day
-                    starts = [self.files.start_date]
-                if stops[0] is None:
-                    stops = [self.files.stop_date]
-
-                # Default step size
-                if self._iter_step is None:
-                    self._iter_step = file_freq
-
-                # Default window size
-                if self._iter_width is None:
-                    self._iter_width = pds.tseries.frequencies.to_offset(
-                        file_freq)
-
-                # Identify start/stop pairings that lie outside of the file list
-                good_bounds = list()
-                for i, start in enumerate(starts):
-                    # Ensure there are files
-                    if self.files.stop_date is not None:
-                        # Ensure the start and stop times intersect with
-                        # the file list
-                        if all([start <= self.files.stop_date,
-                                stops[i] >= self.files.start_date]):
-                            good_bounds.append(i)
-
-                if len(good_bounds) > 0:
-                    # Create list-like of dates for iteration
-                    starts = list(gdm.utils.time.filter_datetime_input(
-                        np.array(starts)[good_bounds]))
-                    stops = list(gdm.utils.time.filter_datetime_input(
-                        np.array(stops)[good_bounds]))
-                    file_inc = pds.tseries.frequencies.to_offset(file_freq)
-
-                    # Ensure inputs are in reasonable date order
-                    for start, stop in zip(starts, stops):
-                        if start > stop:
-                            estr = ' '.join(('Bounds must be set in increasing',
-                                             'date order.',
-                                             start.strftime('%d %B %Y'),
-                                             'is later than',
-                                             stop.strftime('%d %B %Y')))
-                            raise ValueError(estr)
-
-                    # Account for width of load. Don't extend past bound. To
-                    # avoid pandas shenanigans, only perform adjustments to the
-                    # stop time if the file width and file increment are unequal
-                    ustops = [stop if self._iter_width == file_inc else
-                              stop - self._iter_width + file_inc
-                              for stop in stops]
-
-                    # Date range is inclusive, no need to pad.
-                    self._iter_list = gdm.utils.time.create_date_range(
-                        starts, ustops, freq=self._iter_step)
-                else:
-                    self._iter_list = []
-
-                # Convert the date range back to a time index format
-                self._iter_list = pds.DatetimeIndex(self._iter_list)
-
+                self._set_bounds_date(file_freq)
             else:
-                raise ValueError(' '.join(('Input is not a known type: string',
-                                           'or datetime')))
-            self._iter_start = starts
-            self._iter_stop = stops
-
+                raise ValueError(
+                    'Input is not a known type: string or datetime')
         return
 
     @property
@@ -2058,8 +2950,8 @@ class Instrument(object):
     @property
     def vars_no_time(self):
         """List of variables for the loaded data, excluding time index."""
-        return gdm.utils.io.xarray_vars_no_time(self.data,
-                                                time_label=self.index.name)
+        return gdm.utils.xarray_vars_no_time(self.data,
+                                             time_label=self.index.name)
 
     def copy(self):
         """Create a deep copy of the entire Instrument object.
@@ -2117,7 +3009,7 @@ class Instrument(object):
         fill_label : str
             Meta data label for fill values (default='fill_val')
         **kwargs : dict
-            Optional keyword arguments passed to pds.concat or xr.concat
+            Optional keyword arguments passed to xr.concat
 
         Notes
         -----
@@ -2133,44 +3025,27 @@ class Instrument(object):
 
         """
         # Add any concat_data kwargs
-        for ckey in self.kwargs['concat_data'].keys():
-            if ckey not in kwargs.keys():
-                kwargs[ckey] = self.kwargs['concat_data'][ckey]
+        kwargs.update((ckey, self.kwargs['concat_data'][ckey]) for ckey in set(
+            self.kwargs['concat_data']).difference(kwargs))
+
+        if 'data_vars' not in kwargs.keys():
+            kwargs['data_vars'] = 'all'
 
         # Order the data to be concatenated in a list
         if not isinstance(new_data, list):
             new_data = [new_data]
 
-        if include is None:
-            if prepend:
-                new_data.append(self.data)
-            else:
-                new_data.insert(0, self.data)
+        if include is None and prepend:
+            new_data.append(self.data)
         else:
+            if include is None:
+                include = 0
+
             new_data.insert(include, self.data)
 
         if self._concat_data_rtn.__name__.find('_pass_method') == 0:
             # There is no custom concat function, use the gdm standard method.
-            # Start by ensuring the dimensions are equal
-            equal_dims = True
-            idat = 0
-            while idat < len(new_data) - 1 and equal_dims:
-                if new_data[idat].sizes != new_data[idat + 1].sizes:
-                    equal_dims = False
-                idat += 1
-
-            if not equal_dims:
-                # Update the dimensions, padding data where necessary
-                new_data = gdm.utils.coords.expand_xarray_dims(
-                    new_data, exclude_dims=[self.index.name],
-                    fill_label=fill_label)
-
-            # Specify the dimension, if not otherwise specified
-            if 'dim' not in kwargs:
-                kwargs['dim'] = self.index.name
-
-            # Assign the concatenated data to the instrument
-            self.data = xr.concat(new_data, **kwargs)
+            self._concat_data(new_data, fill_label=fill_label, **kwargs)
         else:
             self._concat_data_rtn(new_data, **kwargs)
 
@@ -2350,93 +3225,44 @@ class Instrument(object):
     def next(self, verifyPad=False):
         """Iterate forward through the data loaded in Instrument object.
 
-        Bounds of iteration and iteration type (day/file) are set by
-        `bounds` attribute.
-
         Parameters
         ----------
         verifyPad : bool
             Passed to `self.load()`. If True, then padded data within
             the load method will be retained. (default=False)
+
+        Raises
+        ------
+        ValueError
+            If `self._iter_type` specifies and unknown iteration method.
 
         Notes
         -----
         If there were no previous calls to load then the
         first day(default)/file will be loaded.
 
+        Bounds of iteration and iteration type (day/file) are set by
+        `bounds` attribute.
+
         """
 
         # Make sure we can iterate
         if len(self._iter_list) == 0:
             # Nothing to potentially iterate over
-            raise StopIteration(''.join(('File list is empty. ',
-                                         'Nothing to be done.')))
+            raise StopIteration('File list is empty. Nothing to be done.')
 
         if self._iter_type == 'date':
-            if self.date is not None:
-                # Data is already loaded in `.data`
-                idx, = np.where(self.date == self._iter_list)
-                if len(idx) == 0:
-                    estr = ''.join(('Unable to find loaded date ',
-                                    'in the supported iteration list. ',
-                                    'Please check the Instrument bounds, ',
-                                    '`self.bounds` for supported iteration',
-                                    'ranges.'))
-                    raise StopIteration(estr)
-                elif idx[-1] >= len(self._iter_list) - 1:
-                    # Gone too far!
-                    raise StopIteration('Outside the set date boundaries.')
-                else:
-                    # Not going past the last day, safe to move forward
-                    date = self._iter_list[idx[0] + 1]
-                    end_date = date + self._iter_width
-            else:
-                # No data currently loaded, start at the beginning
-                date = self._iter_list[0]
-                end_date = date + self._iter_width
-
-            # Perform load
-            self.load(date=date, end_date=end_date, verifyPad=verifyPad)
-
+            self._next_date(verify_pad=verifyPad)
         elif self._iter_type == 'file':
-            if self._fid is not None:
-                # Data already loaded in `.data`. Step size is always accounted
-                # for in the list of files. Get location of current file in
-                # iteration list.
-                idx = None
-                fname = self.files[self._fid]
-                for i, name in enumerate(self._iter_list):
-                    if name == fname:
-                        idx = i
-                        break
-
-                if idx is None:
-                    estr = ''.join(('Unable to find loaded filename in the ',
-                                    'supported iteration list. Please check ',
-                                    'the Instrument bounds, `self.bounds` for',
-                                    ' supported iteration ranges.'))
-                    raise StopIteration(estr)
-                elif idx >= len(self._iter_list) - 1:
-                    raise StopIteration('Outside the set file boundaries.')
-
-                fname = self._iter_list[idx + 1]
-            else:
-                # No data loaded yet, start with the first file
-                fname = self._iter_list[0]
-
-            # Get location for second file. Note a width of 1 loads single file.
-            # Load range of files.
-            nfid = self.files.get_index(fname) + self._iter_width - 1
-            self.load(fname=fname, stop_fname=self.files[nfid],
-                      verifyPad=verifyPad)
+            self._next_file(verify_pad=verifyPad)
+        else:
+            raise ValueError('unknown iteration method: {:}'.format(
+                self._iter_type))
 
         return
 
     def prev(self, verifyPad=False):
         """Iterate backwards through the data in Instrument object.
-
-        Bounds of iteration and iteration type (day/file)
-        are set by `bounds` attribute.
 
         Parameters
         ----------
@@ -2444,70 +3270,30 @@ class Instrument(object):
             Passed to `self.load()`. If True, then padded data within
             the load method will be retained. (default=False)
 
+        Raises
+        ------
+        ValueError
+            If `self._iter_type` specifies and unknown iteration method.
+
         Notes
         -----
         If there were no previous calls to load then the first day (default) or
-        file will be loaded.
+        file will be loaded. Bounds of iteration and iteration type (day/file)
+        are set by `bounds` attribute.
 
         """
         # Make sure we can iterate
         if len(self._iter_list) == 0:
             # Nothing to potentially iterate over
-            raise StopIteration(''.join(('File list is empty. ',
-                                         'Nothing to be done.')))
+            raise StopIteration('File list is empty. Nothing to be done.')
 
         if self._iter_type == 'date':
-            if self.date is not None:
-                # Some data has already been loaded in `self.data`
-                idx, = np.where(self._iter_list == self.date)
-                if len(idx) == 0:
-                    estr = ''.join(('Unable to find loaded date ',
-                                    'in the supported iteration list. ',
-                                    'Please check the Instrument bounds, ',
-                                    '`self.bounds` for supported iteration',
-                                    'ranges.'))
-                    raise StopIteration(estr)
-                elif idx[0] == 0:
-                    # We have gone too far!
-                    raise StopIteration('Outside the set date boundaries.')
-                else:
-                    # Not on first day, safe to move backward
-                    date = self._iter_list[idx[0] - 1]
-                    end_date = self._iter_list[idx[0] - 1] + self._iter_width
-                    self.load(date=date, end_date=end_date, verifyPad=verifyPad)
-            else:
-                # No data currently loaded, start at the end
-                end_date = self._iter_list[-1] + self._iter_width
-                date = self._iter_list[-1]
-                self.load(date=date, end_date=end_date, verifyPad=verifyPad)
-
+            self._prev_date(verify_pad=verifyPad)
         elif self._iter_type == 'file':
-            if self._fid is not None:
-                # Find location of the desired file, recall that step size is
-                # already accounted for when createing the iteration file list
-                idx = None
-                fname = self.files[self._fid]
-                for i, name in enumerate(self._iter_list):
-                    if name == fname:
-                        idx = i
-                        break
-
-                if idx is None:
-                    estr = ''.join(('Unable to find loaded filename in the ',
-                                    'supported iteration list. Please check ',
-                                    'the Instrument bounds, `self.bounds` for',
-                                    ' supported iteration ranges.'))
-                    raise StopIteration(estr)
-                elif idx == 0:
-                    raise StopIteration('Outside the set file boundaries.')
-
-                fname = self._iter_list[idx - 1]
-            else:
-                fname = self._iter_list[-1]
-
-            nfid = self.files.get_index(fname) + self._iter_width - 1
-            self.load(fname=fname, stop_fname=self.files[nfid],
-                      verifyPad=verifyPad)
+            self._prev_file(verify_pad=verifyPad)
+        else:
+            raise ValueError('unknown iteration method: {:}'.format(
+                self._iter_type))
 
         return
 
@@ -2678,272 +3464,20 @@ class Instrument(object):
             warnings.warn(estr, UserWarning, stacklevel=2)
             return
 
-        # Add the load kwargs from initialization those provided on input
-        for lkey in self.kwargs['load'].keys():
-            # Only use the initialized kwargs if a request hasn't been
-            # made to alter it in the method call
-            if lkey not in kwargs.keys():
-                kwargs[lkey] = self.kwargs['load'][lkey]
+        # Add the load kwargs from initialization those provided on input. Do
+        # not update any of the existing kwargs
+        kwargs.update((lkey, self.kwargs['load'][lkey]) for lkey in set(
+            self.kwargs['load']).difference(kwargs))
 
         # Set options used by loading routine based upon user input
-        if yr is not None and doy is not None:
-            if doy < 1 or doy > 366:
-                estr = ''.join(('Day of year (doy) is only valid between and ',
-                                'including 1-366.'))
-                raise ValueError(estr)
-
-            # Verify arguments make sense, in context
-            _check_load_arguments_none([fname, stop_fname, date, end_date],
-                                       raise_error=True)
-
-            # Convert yr/doy to a date
-            date = dt.datetime.strptime("{:.0f} {:.0f}".format(yr, doy),
-                                        "%Y %j")
-            self._set_load_parameters(date=date, fid=None)
-
-            if end_yr is not None and end_doy is not None:
-                if end_doy < 1 or end_doy > 366:
-                    estr = ''.join(('Day of year (end_doy) is only valid ',
-                                    'between and including 1-366.'))
-                    raise ValueError(estr)
-                end_date = dt.datetime.strptime(
-                    "{:.0f} {:.0f}".format(end_yr, end_doy), "%Y %j")
-                self.load_step = end_date - date
-            elif end_yr is not None or end_doy is not None:
-                estr = ''.join(('Both end_yr and end_doy must be set, ',
-                                'or neither.'))
-                raise ValueError(estr)
-            else:
-                # Increment end by a day if none supplied
-                self.load_step = dt.timedelta(days=1)
-
-            curr = self.date
-
-        elif date is not None:
-            # Verify arguments make sense, in context
-            _check_load_arguments_none([fname, stop_fname, yr, doy, end_yr,
-                                        end_doy], raise_error=True)
-
-            # Ensure date portion from user is only year, month, day
-            self._set_load_parameters(date=date, fid=None)
-            date = gdm.utils.time.filter_datetime_input(date)
-
-            # Increment after determining the desired step size
-            if end_date is not None:
-                # Support loading a range of dates
-                self.load_step = end_date - date
-            else:
-                # Defaults to single day load
-                self.load_step = dt.timedelta(days=1)
-            curr = date
-
-        elif fname is not None:
-            # Verify arguments make sense, in context
-            _check_load_arguments_none([yr, doy, end_yr, end_doy, date,
-                                        end_date], raise_error=True)
-
-            # Date will have to be set later by looking at the data
-            self._set_load_parameters(date=None,
-                                      fid=self.files.get_index(fname))
-
-            # Check for loading by file range
-            if stop_fname is not None:
-                # Get index for both files so the delta may be computed
-                idx1 = self.files.get_index(fname)
-                idx2 = self.files.get_index(stop_fname)
-                diff = idx2 - idx1
-                if diff < 0:
-                    estr = ''.join(('`stop_fname` must occur at a later date ',
-                                    'than `fname`. Swapping filename inputs ',
-                                    'will resolve the error.'))
-                    raise ValueError(estr)
-                else:
-                    self.load_step = diff
-            else:
-                # Increment one file at a time
-                self.load_step = 0
-            curr = self._fid.copy()
-
-        elif _check_load_arguments_none([yr, doy, end_yr, end_doy, date,
-                                         end_date, fname, stop_fname]):
-            # Empty call, treat as if all data requested
-            if self.multi_file_day:
-                estr = ''.join(('`load()` is not supported with multi_file_day',
-                                '=True.'))
-                raise ValueError(estr)
-            if self.pad is not None:
-                estr = ' '.join(('`load()` is not supported with data padding',
-                                 'enabled.'))
-                raise ValueError(estr)
-
-            date = self.files.files.index[0]
-            end_date = self.files.files.index[-1] + dt.timedelta(days=1)
-
-            self._set_load_parameters(date=date, fid=None)
-            curr = date
-            self.load_step = end_date - date
-        else:
-            estr = 'Unknown or incomplete input combination.'
-            raise TypeError(estr)
-
-        # If `pad` or `multi_file_day` is True, need to load three days/files
-        loop_pad = self.pad if self.pad is not None else dt.timedelta(seconds=0)
-
-        # Check for consistency between loading range and data padding, if any
-        if self.pad is not None:
-            if self._load_by_date:
-                if date + self.load_step < date + loop_pad:
-                    estr = ''.join(('Data padding window must be shorter than ',
-                                    'data loading window. Load a greater ',
-                                    'range of data or shorten the padding.'))
-                    raise ValueError(estr)
-            else:
-                # Loading by file
-                wstr = ''.join(('Using a data padding window ',
-                                'when loading by file can produce unexpected ',
-                                'results whenever the padding window ',
-                                'is longer than the range of data in a file. ',
-                                'Improving the breadth of the padding window ',
-                                'is planned for the future.'))
-                gdm.logger.warning(wstr)
+        curr = self._update_load_parameters(yr=yr, doy=doy, end_yr=end_yr,
+                                            end_doy=end_doy, date=date,
+                                            end_date=end_date, fname=fname,
+                                            stop_fname=stop_fname)
 
         if (self.pad is not None) or self.multi_file_day:
-            if self._empty(self._next_data) and self._empty(self._prev_data):
-                # Data has not already been loaded for previous and next days.
-                # Load data for all three.
-                gdm.logger.debug('Initializing data cache.')
-
-                # Using current date or fid
-                self._prev_data = self._load_prev(load_kwargs=kwargs)
-                self._curr_data = self._load_data(
-                    date=self.date, fid=self._fid, inc=self.load_step,
-                    load_kwargs=kwargs)
-                self._next_data = self._load_next(load_kwargs=kwargs)
-            else:
-                if self._next_data_track == curr:
-                    gdm.logger.debug('Using data cache. Loading next.')
-                    # Moving forward in time
-                    del self._prev_data
-                    self._prev_data = self._curr_data
-                    self._curr_data = self._next_data
-                    self._next_data = self._load_next(load_kwargs=kwargs)
-                elif self._prev_data_track == curr:
-                    gdm.logger.debug('Using data cache. Loading previous.')
-                    # Moving backward in time
-                    del self._next_data
-                    self._next_data = self._curr_data
-                    self._curr_data = self._prev_data
-                    self._prev_data = self._load_prev(load_kwargs=kwargs)
-                else:
-                    # Jumped in time/or switched from file based to date based
-                    # access
-                    gdm.logger.debug('Resetting data cache.')
-                    del self._prev_data
-                    del self._curr_data
-                    del self._next_data
-                    self._prev_data = self._load_prev(load_kwargs=kwargs)
-                    self._curr_data = self._load_data(
-                        date=self.date, fid=self._fid, inc=self.load_step,
-                        load_kwargs=kwargs)
-                    self._next_data = self._load_next(load_kwargs=kwargs)
-
-            # Make sure datetime indices for all data is monotonic
-            sort_method = 'sortby'
-            sort_args = ['time']
-
-            if not self._index(self._prev_data).is_monotonic_increasing:
-                self._prev_data = getattr(self._prev_data,
-                                          sort_method)(*sort_args)
-            if not self._index(self._curr_data).is_monotonic_increasing:
-                self._curr_data = getattr(self._curr_data,
-                                          sort_method)(*sort_args)
-            if not self._index(self._next_data).is_monotonic_increasing:
-                self._next_data = getattr(self._next_data,
-                                          sort_method)(*sort_args)
-
-            # Make tracking indexes consistent with new loads, as date loading
-            # and file loading have to be treated differently due to change in
-            # inclusive/exclusive range end treatment. Loading by file is
-            # inclusive.
-            if self._load_by_date:
-                # Arithmetic uses datetime or DateOffset objects
-                self._next_data_track = curr + self.load_step
-                self._prev_data_track = curr - self.load_step
-            else:
-                # Arithmetic uses integers
-                self._next_data_track = curr + self.load_step + 1
-                self._prev_data_track = curr - self.load_step - 1
-
-            # Attach data to object
-            if not self._empty(self._curr_data):
-                # The data being added isn't empty, so copy the data values
-                self.data = self._curr_data.copy()
-            else:
-                self.data = self._null_data.copy()
-
-            # Load by file or by date, as specified
-            if self._load_by_date:
-                # Multi-file days can extend past a single day, only want data
-                # from a specific date if loading by day.  Set up times for
-                # the possible data padding coming up.
-                first_time = self.date
-                first_pad = self.date - loop_pad
-                last_time = self.date + self.load_step
-                last_pad = self.date + self.load_step + loop_pad
-                want_last_pad = False
-            elif (not self._load_by_date) and (not self.multi_file_day):
-                # Loading by file, can't be a multi_file-day flag situation
-                first_time = self._index(self._curr_data)[0]
-                first_pad = first_time - loop_pad
-                last_time = self._index(self._curr_data)[-1]
-                last_pad = last_time + loop_pad
-                want_last_pad = True
-            else:
-                raise ValueError(" ".join(("Can't have multi_file_day and load",
-                                           "by file.")))
-
-            # Pad data based upon passed parameter
-            cdata = list()
-            include = None
-            if not self._empty(self._prev_data) and not self.empty:
-                # __getitem__ is used to handle data slicing
-                pdata = self.__getitem__(slice(first_pad, self.index[0]),
-                                         data=self._prev_data)
-                if not self._empty(pdata):
-                    # Test the data index, slicing if necessary
-                    pindex = self._index(data=pdata)
-                    if len(pindex) > 0:
-                        if pindex[-1] == self.index[0]:
-                            pdata = self.__getitem__(slice(-1), data=pdata)
-                        cdata.append(pdata)
-                        include = 1
-
-            if not self._empty(self._next_data) and not self.empty:
-                # __getitem__ is used to handle data slicing
-                ndata = self.__getitem__(slice(self.index[-1], last_pad),
-                                         data=self._next_data)
-                if not self._empty(ndata):
-                    # Test the data index, slicing if necessary
-                    nindex = self._index(data=ndata)
-                    if len(nindex) > 1:
-                        if nindex[0] == self.index[-1]:
-                            ndata = self.__getitem__(
-                                slice(1, len(nindex)), data=ndata)
-                        cdata.append(ndata)
-                        if include is None:
-                            include = 0
-
-            # Concatonate the current, previous, and next data
-            if len(cdata) > 0:
-                self.concat_data(cdata, include=include)
-
-            if len(self.index) > 0:
-                self.data = self[first_pad:last_pad]
-
-                # Want exclusive end slicing behavior from above
-                if not self.empty:
-                    if (self.index[-1] == last_pad) and (not want_last_pad):
-                        self.data = self[:-1]
+            first_time, last_time, want_last_pad = self._multiday_load(
+                curr, kwargs)
         else:
             # If self.pad is False, load single day
             self.data = self._load_data(date=self.date, fid=self._fid,
@@ -2951,29 +3485,14 @@ class Instrument(object):
 
         # If loading by file and there is data, set the yr, doy, and date
         if not self._load_by_date and not self.empty:
-            if self.pad is not None:
-                temp = first_time
-            else:
-                temp = self.index[0]
+            temp = first_time if self.pad is not None else self.index[0]
             self.date = dt.datetime(temp.year, temp.month, temp.day)
             self.yr, self.doy = gdm.utils.time.getyrdoy(self.date)
 
         # Ensure data is unique and monotonic. Check occurs after all the data
         # padding loads, or individual load. Thus, it can potentially check
         # issues with padding or with raw data.
-        if not (self.index.is_monotonic_increasing and self.index.is_unique):
-            message = ''
-            if not self.index.is_unique:
-                message = ' '.join((message, 'Loaded data is not unique.'))
-            if not self.index.is_monotonic_increasing:
-                message = ' '.join((message, 'Loaded data is not',
-                                   'monotonically increasing. '))
-            if self.strict_time_flag:
-                raise ValueError(' '.join((message, 'To continue to use data,'
-                                           'set inst.strict_time_flag=False',
-                                           'before loading data')))
-            else:
-                warnings.warn(message, stacklevel=2)
+        self._eval_unique_monotonic_increasing()
 
         # Apply the instrument preprocess routine, if data present
         if not self.empty:
@@ -3035,10 +3554,9 @@ class Instrument(object):
         # Add the user-supplied kwargs
         rtn_key = 'list_remote_files'
         if rtn_key in self.kwargs.keys():
-            for user_key in self.kwargs[rtn_key].keys():
-                # Don't overwrite kwargs supplied directly to this routine
-                if user_key not in kwargs.keys():
-                    kwargs[user_key] = self.kwargs[rtn_key][user_key]
+            # Don't overwrite kwargs supplied directly to this routine
+            kwargs.update((rkey, self.kwargs[rtn_key][rkey]) for rkey in set(
+                self.kwargs[rtn_key]).difference(kwargs))
 
         # Return the function call
         return self._list_remote_files_rtn(self.tag, self.inst_id, **kwargs)
@@ -3075,13 +3593,59 @@ class Instrument(object):
         files = self.remote_file_list(start=start, stop=stop, **kwargs)
         return [files.index[0], files.index[-1]]
 
-    def download_updated_files(self, **kwargs):
+    def create_download_dirs(self):
+        """Create any directories for storing data that do not already exist.
+
+        Raises
+        ------
+        ValueError
+            If there was a problem creating the download path.
+
+        """
+
+        try:
+            os.makedirs(self.files.data_path)
+        except OSError as err:
+            if err.errno != errno.EEXIST:
+                # Ok if directories already exist, otherwise exit with an
+                # error that includes the message from original error.
+                msg = ''.join((
+                    'There was a problem creating the path: ',
+                    self.files.data_path, ', to store downloaded data for ',
+                    ' '.join([iinfo for iinfo in [self.platform, self.name,
+                                                  self.tag, self.inst_id]
+                              if iinfo != '']), '. ', err.message
+                    if hasattr(err, 'message') else repr(err)))
+                raise ValueError(msg)
+        return
+
+    def download_updated_files(self, remote_files=None, date_array=None,
+                               start=None, stop=None, check_filenames=True,
+                               **kwargs):
         """Download new files after comparing available remote and local files.
 
         Parameters
         ----------
+        ----------
+        remote_files : pds.Series or NoneType
+            Object containing the remote files that may or may not be present
+            in the locally managed repository. If a Series is provided, its
+            date range superceeds the date kwargs. (default=None)
+        date_array : array-like
+            Array-like of dates covering the range where gaps should be
+            identified or None to try `start` and `stop` (default=None)
+        start : dt.datetime or NoneType
+            Starting time for desired file range or None to use start of
+            local files (default=None)
+        stop : dt.datetime or NoneType
+            Stoppoing time for desired file range or None to use the end of
+            the local file times (default=None)
+        check_filenames : bool
+            If the remote and local files should have the same names, any
+            differences will changes such as a version update (default=True)
         **kwargs : dict
-            Dictionary of keywords that may be options for specific instruments
+            Dictionary of keywords that may be options for specific instruments,
+            when downloading data.
 
         Notes
         -----
@@ -3100,74 +3664,9 @@ class Instrument(object):
         used as the starting and ending times.
 
         """
-
-        # Get list of remote files
-        remote_files = self.remote_file_list()
-        if remote_files is not None and remote_files.empty:
-            gdm.logger.warning(' '.join(('No remote files found. Unable to',
-                                         'download latest data.')))
-            return
-
-        # Get current list of local files
-        self.files.refresh()
-        local_files = self.files.files
-
-        # If there is no way to get a remote file list, get a date array
-        # for the requested times that aren't available locally.  Otherwise,
-        # compare the remote and local file lists.
-        if remote_files is None:
-            # Get an array of the desired dates
-            if 'date_array' in kwargs.keys():
-                new_dates = kwargs['date_array']
-            elif 'start' in kwargs.keys():
-                if 'stop' in kwargs.keys():
-                    stop = kwargs['stop']
-                else:
-                    stop = kwargs['start'] + dt.timedelta(days=1)
-
-                new_dates = pds.date_range(kwargs['start'], stop, freq='1D')
-            else:
-                new_dates = pds.date_range(local_files.index[0],
-                                           local_files.index[-1], freq='1D')
-
-            # Provide updating information
-            gdm.logger.info(
-                ' '.join(['No remote file listing method, looking for file',
-                          'gaps between',
-                          '{:} and'.format(new_dates[0].strftime('%d %b %Y')),
-                          '{:}'.format(new_dates[-1].strftime('%d %b %Y')),
-                          '(inclusive).']))
-
-            # Determine which dates are missing
-            missing_inds = [i for i, req_dates in enumerate(new_dates)
-                            if req_dates not in local_files.index]
-
-            # Extract only the missing dates
-            new_dates = new_dates[missing_inds]
-            gdm.logger.info(' '.join(('Found {:} days'.format(len(new_dates)),
-                                      'with new files.')))
-        else:
-            # Compare local and remote files. First look for dates that are in
-            # remote but not in local. Provide updating information.
-            gdm.logger.info(' '.join(['A remote file listing method exists,',
-                                      'looking for updated files and gaps at',
-                                      'all times.']))
-
-            new_dates = []
-            for date in remote_files.index:
-                if date not in local_files:
-                    new_dates.append(date)
-
-            # Now compare filenames between common dates as it may be a new
-            # version or revision.  This will have a problem with filenames
-            # that are faking daily data from monthly.
-            for date in local_files.index:
-                if date in remote_files.index:
-                    if remote_files[date] != local_files[date]:
-                        new_dates.append(date)
-            new_dates = np.sort(new_dates)
-            gdm.logger.info(' '.join(('Found {:} days'.format(len(new_dates)),
-                                      'with new or updated files.')))
+        # Get the dates for which new files are available and desired
+        new_dates = self.identify_data_gap(remote_files, date_array,
+                                           start, stop, check_filenames)
 
         if len(new_dates) > 0:
             # Update download kwargs to include new `date_array` value
@@ -3217,10 +3716,6 @@ class Instrument(object):
         If Instrument bounds are set to defaults they are updated
         after files are downloaded.
 
-        See Also
-        --------
-        pandas.DatetimeIndex
-
         """
         # If a mock download directory was supplied, test to see it exists
         if mock_download_dir is not None:
@@ -3228,22 +3723,8 @@ class Instrument(object):
                 raise IOError('file location is not a directory: {:}'.format(
                     mock_download_dir))
 
-        # Set frequency to daily.
-        freq = 'D'
-
         # Make sure directories are there, otherwise create them
-        try:
-            os.makedirs(self.files.data_path)
-        except OSError as err:
-            if err.errno != errno.EEXIST:
-                # Ok if directories already exist, otherwise exit with an
-                # error that includes the message from original error.
-                msg = ''.join(('There was a problem creating the path: ',
-                               self.files.data_path,
-                               ', to store downloaded data for ', self.platform,
-                               self.name, '. ', err.message
-                               if hasattr(err, 'message') else repr(err)))
-                raise ValueError(msg)
+        self.create_download_dirs()
 
         if start is None and stop is None and date_array is None:
             # Defaults for downloads are set here rather than in the method
@@ -3251,80 +3732,38 @@ class Instrument(object):
             # Instrument object persists longer than a day then the download
             # defaults would no longer be correct. Dates are always correct in
             # this setup.
-            gdm.logger.info(
-                ' '.join(['Downloading the most recent data by',
-                          'default (yesterday through tomorrow).']))
+            gdm.logger.info(''.join(['Downloading the most recent data by ',
+                                     'default (yesterday through tomorrow).']))
             start = self.yesterday()
             stop = self.tomorrow()
         elif stop is None and date_array is None:
             stop = start + dt.timedelta(days=1)
 
-        gdm.logger.info(
-            'Downloading data to: {:}'.format(self.files.data_path))
+        gdm.logger.info('Downloading data to: {:}'.format(self.files.data_path))
 
         if date_array is None:
             # Create range of dates for downloading data.  Make sure dates are
             # whole days.
             start = gdm.utils.time.filter_datetime_input(start)
             stop = gdm.utils.time.filter_datetime_input(stop)
-            date_array = gdm.utils.time.create_date_range(start, stop,
-                                                          freq=freq)
+            date_array = gdm.utils.time.create_date_range(start, stop, freq='D')
 
         # Add necessary kwargs to the optional kwargs
-        kwargs['tag'] = self.tag
-        kwargs['inst_id'] = self.inst_id
-        kwargs['data_path'] = self.files.data_path
-        kwargs['mock_download_dir'] = mock_download_dir
-        for kwarg in self.kwargs['download']:
-            if kwarg not in kwargs:
-                kwargs[kwarg] = self.kwargs['download'][kwarg]
+        kwargs.update({'tag': self.tag, 'inst_id': self.inst_id,
+                       'data_path': self.files.data_path,
+                       'mock_download_dir': mock_download_dir})
+        kwargs.update((kwarg, self.kwargs['download'][kwarg]) for kwarg in set(
+            self.kwargs['download']).difference(kwargs))
 
         # Download the data, if enough data is requested
         if len(date_array) > 0:
             self._download_rtn(date_array, **kwargs)
 
-            # Get the current file date range
-            first_date = self.files.start_date
-            last_date = self.files.stop_date
-
             gdm.logger.info('Updating gdm file list')
             self.files.refresh()
 
             # If instrument object has default bounds, update them
-            if len(self.bounds[0]) == 1:
-                # Get current bounds
-                curr_bound = self.bounds
-                if self._iter_type == 'date':
-                    if all([curr_bound[0][0] == first_date,
-                            curr_bound[1][0] == last_date]):
-                        gdm.logger.info(' '.join(('Updating instrument',
-                                                  'object bounds by date')))
-                        self.bounds = (self.files.start_date,
-                                       self.files.stop_date, curr_bound[2],
-                                       curr_bound[3])
-                if self._iter_type == 'file':
-                    # Account for the fact the file datetimes may not land
-                    # exactly at start or end of a day.
-                    dsel1 = slice(first_date, first_date
-                                  + dt.timedelta(hours=23, minutes=59,
-                                                 seconds=59))
-                    dsel2 = slice(last_date, last_date
-                                  + dt.timedelta(hours=23, minutes=59,
-                                                 seconds=59))
-                    if all([curr_bound[0][0] == self.files[dsel1].iloc[0],
-                            curr_bound[1][0] == self.files[dsel2].iloc[-1]]):
-                        gdm.logger.info(' '.join(('Updating instrument',
-                                                  'object bounds by file')))
-                        dsel1 = slice(self.files.start_date,
-                                      self.files.start_date
-                                      + dt.timedelta(hours=23, minutes=59,
-                                                     seconds=59))
-                        dsel2 = slice(self.files.stop_date, self.files.stop_date
-                                      + dt.timedelta(hours=23, minutes=59,
-                                                     seconds=59))
-                        self.bounds = (self.files[dsel1].iloc[0],
-                                       self.files[dsel2].iloc[-1],
-                                       curr_bound[2], curr_bound[3])
+            self._update_default_bounds()
 
             # Check the updated file range to see if it covers the requested
             # download period
@@ -3341,6 +3780,102 @@ class Instrument(object):
             gdm.logger.warning('Requested download over an empty date range.')
 
         return
+
+    def identify_data_gap(self, remote_files=None, date_array=None,
+                          start=None, stop=None, check_filenames=True):
+        """Identify any gaps in locally managed data files.
+
+        Parameters
+        ----------
+        remote_files : pds.Series or NoneType
+            Object containing the remote files that may or may not be present
+            in the locally managed repository. If a Series is provided, its
+            date range superceeds the date kwargs. (default=None)
+        date_array : array-like
+            Array-like of dates covering the range where gaps should be
+            identified or None to try `start` and `stop` (default=None)
+        start : dt.datetime or NoneType
+            Starting time for desired file range or None to use start of
+            local files (default=None)
+        stop : dt.datetime or NoneType
+            Stoppoing time for desired file range or None to use the end of
+            the local file times (default=None)
+        check_filenames : bool
+            If the remote and local files should have the same names, any
+            differences will changes such as a version update (default=True)
+
+        Returns
+        -------
+        new_dates : list
+            List of dates where remote files exist and are not present in the
+            locally managed files.
+
+        """
+        # Get list of remote files, if needed
+        if remote_files is None:
+            if date_array is not None:
+                start = date_array[0]
+                stop = date_array[-1]
+            remote_files = self.remote_file_list(start=start, stop=stop)
+
+        # Check that remote files were found
+        if remote_files is not None and remote_files.empty:
+            gdm.logger.warning(' '.join(('No remote files found. Unable to',
+                                         'download latest data.')))
+            return
+
+        # Get current list of local files
+        self.files.refresh()
+        local_files = self.files.files
+
+        # If there is no way to get a remote file list, get a date array
+        # for the requested times that aren't available locally.  Otherwise,
+        # compare the remote and local file lists.
+        if remote_files is None:
+            # Get an array of the desired dates
+            if date_array is not None:
+                new_dates = date_array
+            else:
+                if start is None:
+                    start = local_files.index[0]
+
+                if stop is None:
+                    stop = local_files.index[-1]
+
+                new_dates = pds.date_range(start, stop, freq='1D')
+
+            # Provide updating information
+            gdm.logger.info(
+                ' '.join(['No remote file listing method, looking for file',
+                          'gaps between',
+                          '{:} and'.format(new_dates[0].strftime('%d %b %Y')),
+                          '{:}'.format(new_dates[-1].strftime('%d %b %Y')),
+                          '(inclusive).']))
+
+            # Determine which dates are missing
+            missing_inds = [i for i, req_dates in enumerate(new_dates)
+                            if req_dates not in local_files.index]
+
+            # Extract only the missing dates
+            new_dates = new_dates[missing_inds]
+            gdm.logger.info(' '.join(('Found {:} days'.format(len(new_dates)),
+                                      'with new files.')))
+        else:
+            # Compare local and remote files. First look for dates that are in
+            # remote but not in local. Provide updating information.
+            gdm.logger.info(' '.join(['A remote file listing method exists,',
+                                      'looking for updated files and gaps at',
+                                      'all times.']))
+
+            new_dates = np.sort([
+                date for date in remote_files.index if date not in local_files
+                or (check_filenames and (remote_files[date]
+                                         != local_files[date]))])
+
+            gdm.logger.info(' '.join(('Found {:} days'.format(len(new_dates)),
+                                      'with new or updated files.')))
+
+        return new_dates
 
     def to_netcdf4(self, fname, base_instrument=None, unit_label='units',
                    name_label='name', zlib=False, complevel=4, shuffle=True,

@@ -975,3 +975,75 @@ def find_issue_date(file_txt, date_fmt="%H%M UT %d %b %Y"):
         gdm.logger.critical('Unable to find issue line in file')
 
     return dl_date
+
+
+def solar_flare_metadata(var, unit_label='units', name_label='name',
+                         note_label='notes', desc_label='desc',
+                         fill_label='fill_val', max_label='max_val',
+                         min_label='min_val'):
+    """Define the solar flare meta data values.
+
+    Parameters
+    ----------
+    var : str
+        Solar flare variable name
+    unit_label : str
+        Meta data label for units (default='units')
+    name_label : str
+        Meta data label for name (default='name')
+    note_label : str
+        Meta data label for notes (default='notes')
+    desc_label : str
+        Meta data label for descrption (default='desc')
+    fill_label : str
+        Meta data label for fill values (default='fill_val')
+    max_label : str
+        Meta data label for maximum values (default='max_val')
+    min_label : str
+        Meta data label for minimum values (default='min_val')
+
+    Returns
+    -------
+    meta_dict : dict
+        Dictionary of meta data attributes
+
+    """
+
+    if var.lower() == 'goes_bgd_flux':
+        meta_dict = {unit_label: 'W/m^2', name_label: 'X-ray Background Flux',
+                     note_label: '', desc_label: 'GOES X-ray Background Flux',
+                     fill_label: '*', min_label: -np.inf, max_label: np.inf}
+    elif var.lower() == 'c_flare':
+        meta_dict = {unit_label: '', name_label: 'C X-Ray Flares',
+                     note_label: '', desc_label: 'C-class X-Ray Flares',
+                     fill_label: -1, min_label: 0, max_label: 9}
+    elif var.lower() == 'm_flare':
+        meta_dict = {unit_label: '', name_label: 'M X-Ray Flares',
+                     note_label: '', desc_label: 'M-class X-Ray Flares',
+                     fill_label: -1, min_label: 0, max_label: 9}
+    elif var.lower() == 'x_flare':
+        meta_dict = {unit_label: '', name_label: 'X X-Ray Flares',
+                     note_label: '', desc_label: 'X-class X-Ray Flares',
+                     fill_label: -1, min_label: 0, max_label: 9}
+    elif var.lower() == 'o1_flare':
+        meta_dict = {unit_label: '', name_label: '1 Optical Flares',
+                     note_label: '', desc_label: '1-class Optical Flares',
+                     fill_label: -1, min_label: 0, max_label: 9}
+    elif var.lower() == 'o2_flare':
+        meta_dict = {unit_label: '', name_label: '2 Optical Flares',
+                     note_label: '', desc_label: '2-class Optical Flares',
+                     fill_label: -1, min_label: 0, max_label: 9}
+    elif var.lower() == 'o3_flare':
+        meta_dict = {unit_label: '', name_label: '3 Optical Flares',
+                     note_label: '', desc_label: '3-class Optical Flares',
+                     fill_label: -1, min_label: 0, max_label: 9}
+    elif var.find('Region') < 0:
+        meta_dict = {unit_label: '', name_label: var, note_label: '',
+                     desc_label: ''.join([var.replace('_', ' '),
+                                          ' Probabilities']), fill_label: -1,
+                     min_label: 0, max_label: 100}
+    else:
+        meta_dict = {unit_label: '', name_label: var, note_label: '',
+                     desc_label: 'SWPC Solar Region Number', fill_label: -1,
+                     min_label: 1, max_label: 9999}
+    return meta_dict

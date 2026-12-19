@@ -41,6 +41,7 @@ import os
 import pandas as pds
 
 import GeospaceDataManagement as gdm
+from GeospaceDataManagement.instruments.methods import general
 from GeospaceDataManagement.instruments import sw_methods
 
 # ----------------------------------------------------------------------------
@@ -132,14 +133,10 @@ def load(fnames, tag='', inst_id=''):
     """
 
     # Get the desired file dates and file names from the daily indexed list
-    file_dates = list()
     if tag in ['prelim', 'now']:
-        unique_files = list()
-        for fname in fnames:
-            file_dates.append(dt.datetime.strptime(fname[-10:], '%Y-%m-%d'))
-            if fname[0:-11] not in unique_files:
-                unique_files.append(fname[0:-11])
-        fnames = unique_files
+        fnames, file_dates = general.retrieve_unique_filenames(fnames)
+    else:
+        file_dates = list()
 
     # Load the CSV data files
     data = gdm.instruments.methods.general.load_csv_data(
@@ -199,10 +196,6 @@ def list_files(tag='', inst_id='', data_path='', format_str=None):
     out_files : gdm._files.Files
         A class containing the verified available files
 
-    Notes
-    -----
-    Called by GeospaceDataManagement. Not intended for direct use by user.
-
     """
     if tag == 'prelim':
         # Files are by year (and quarter)
@@ -228,7 +221,9 @@ def list_files(tag='', inst_id='', data_path='', format_str=None):
                 # Ensure the end time does not extend past the number of
                 # possible days included based on the file's download time
                 fname = os.path.join(data_path, orig[1])
-                dend = dt.datetime.utcfromtimestamp(os.path.getctime(fname))
+                dend = gdm.utils.time.filter_datetime_input(
+                    dt.datetime.fromtimestamp(os.path.getctime(fname),
+                                              dt.timezone.utc))
                 dend = dend - pds.DateOffset(days=1)
                 if dend < iend:
                     iend = dend

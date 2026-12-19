@@ -54,7 +54,7 @@ preprocess = mm_test.preprocess
 def load(fnames, tag='', inst_id='', sim_multi_file_right=False,
          sim_multi_file_left=False, root_date=None, non_monotonic_index=False,
          non_unique_index=False, start_time=None, num_samples=86400,
-         test_load_kwarg=None, max_latitude=90.):
+         time_freq='1s', test_load_kwarg=None, max_latitude=90.):
     """Load the test files.
 
     Parameters
@@ -86,6 +86,8 @@ def load(fnames, tag='', inst_id='', sim_multi_file_right=False,
     num_samples : int
         Maximum number of times to generate.  Data points will not go beyond the
         current day. (default=86400)
+    time_freq : str
+        Frequency string for creating the time index (default='1s')
     test_load_kwarg : any
         Keyword used for GeospaceDataManagement unit testing to ensure that
         functionality for custom keywords defined in instrument support
@@ -112,7 +114,8 @@ def load(fnames, tag='', inst_id='', sim_multi_file_right=False,
     iperiod = mm_test.define_period()
     drange = mm_test.define_range()
 
-    uts, index, dates = mm_test.generate_times(fnames, num_samples, freq='1s',
+    uts, index, dates = mm_test.generate_times(fnames, num_samples,
+                                               freq=time_freq,
                                                start_time=start_time)
 
     # Specify the date tag locally and determine the desired date range

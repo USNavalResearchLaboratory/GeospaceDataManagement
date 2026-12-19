@@ -306,11 +306,11 @@ class TestDataPadding(object):
         return
 
     def test_data_padding_bad_instantiation(self):
-        """Ensure error when padding input type incorrect."""
+        """Ensure Type Error when padding input type is incorrect."""
 
         estr = ' '.join(('pad must be a dict, NoneType, datetime.timedelta,',
                          'or pandas.DateOffset instance.'))
-        testing.eval_bad_input(gdm.Instrument, ValueError, estr,
+        testing.eval_bad_input(gdm.Instrument, TypeError, estr,
                                input_kwargs={'platform': 'gdm',
                                              'name': 'testing',
                                              'clean_level': 'clean', 'pad': 2,

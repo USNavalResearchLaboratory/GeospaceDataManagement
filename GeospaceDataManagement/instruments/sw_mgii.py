@@ -41,7 +41,8 @@ import numpy as np
 import pandas as pds
 
 import GeospaceDataManagement as gdm
-from GeospaceDataManagement.instruments.sw_methods import general
+from GeospaceDataManagement.instruments.methods import general
+from GeospaceDataManagement.instruments.sw_methods import general as sw_general
 from GeospaceDataManagement.instruments.sw_methods import lisird
 
 
@@ -75,7 +76,7 @@ _test_mock_download = {inst_id: {tag: True for tag in tags.keys()}
 # ----------------------------------------------------------------------------
 # Instrument methods
 
-preprocess = general.preprocess_fill
+preprocess = sw_general.preprocess_fill
 
 
 def init(self):
@@ -128,18 +129,14 @@ def load(fnames, tag='', inst_id=''):
 
     """
     # Get the desired file dates and file names from the daily indexed list
-    file_dates = list()
     if tag == 'composite':
-        unique_files = list()
-        for fname in fnames:
-            file_dates.append(dt.datetime.strptime(fname[-10:], '%Y-%m-%d'))
-            if fname[0:-11] not in unique_files:
-                unique_files.append(fname[0:-11])
-        fnames = unique_files
+        fnames, file_dates = general.retrieve_unique_filenames(fnames)
+    else:
+        file_dates = list()
 
     # Load the CSV data files
-    data = gdm.instruments.methods.general.load_csv_data(
-        fnames, read_csv_kwargs={"index_col": 0, "parse_dates": True})
+    data = general.load_csv_data(fnames, read_csv_kwargs={"index_col": 0,
+                                                          "parse_dates": True})
 
     # If there is a date range, downselect here
     if len(file_dates) > 0:

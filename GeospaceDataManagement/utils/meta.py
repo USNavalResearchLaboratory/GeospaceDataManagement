@@ -2,10 +2,8 @@
 # Full license can be found in License.md
 # Full author list can be found in CITATION.cff
 #
-# ----------------------------------------------------------------------------
 # This is a U.S. government work and not under copyright protection in the U.S.
 # ----------------------------------------------------------------------------
-# -*- coding: utf-8 -*-
 """Provides support utilities for adding and updating meta data."""
 
 import numpy as np
@@ -285,5 +283,76 @@ def update_fill_values(inst, variables=None, fill_label='fill_val',
                     # works, but takes forever. This could be an Instrument
                     # level issue
                     inst[var].values[ifill] = new_fill_val
+
+    return
+
+
+def rename_meta_labels(data, meta_translation, variables=None):
+    """Rename meta data keys across a range of data variables.
+
+    Parameters
+    ----------
+    data : xr.Dataset
+        Data set with data and meta data
+    meta_translation : dict
+        Dict where keys are the existing meta labels and values are the new
+        meta labels.
+    variables : list-like or NoneType
+        A list of data variables for which the meta data should be updated
+        or None to include all. (default=None)
+
+    Notes
+    -----
+    If more than one existing meta label is renamed to a new meta label, the
+    meta data will be assigned on the first instance.
+
+    """
+    # Initialize the variable list
+    if variables is None:
+        variables = gdm.utils.xarray_all_vars(data)
+
+    # Cycle through the desired variables and update the meta data labels
+    for var in variables:
+        for mkey in meta_translation.keys():
+            if mkey in data[var].attrs.keys():
+                if not meta_translation[mkey] in data[var].attrs.keys():
+                    data[var].attrs[meta_translation[mkey]] = data[var].attrs[
+                        mkey]
+                del data[var].attrs[mkey]
+
+    return
+
+
+def drop_meta_labels(data, drop_labels, vars_only=False):
+    """Remove meta data from a dataset.
+
+    Parameters
+    ----------
+    data : xr.Dataset
+        Dataset with data and meta data
+    drop_labels : list-like
+        List of meta data keys to remove
+    vars_only : bool
+        If True, will only remove meta data from data variables, if False will
+        also drop top-level meta data attributes (default=False)
+
+    """
+    # Ensure input is list-like and not a single string
+    drop_labels = gdm.utils.listify(drop_labels)
+
+    # Get all the variables
+    all_vars = gdm.utils.xarray_all_vars(data)
+
+    # Cycle through all meta data attribute keys
+    for mkey in drop_labels:
+        if not vars_only:
+            # Remove the top-level meta data
+            if mkey in data.attrs.keys():
+                del data.attrs[mkey]
+
+        # Remove the variable-level meta data
+        for vkey in all_vars:
+            if mkey in data[vkey].attrs.keys():
+                del data[vkey].attrs[mkey]
 
     return

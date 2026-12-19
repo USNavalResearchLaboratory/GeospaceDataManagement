@@ -509,7 +509,11 @@ class InstLibTests(object):
             # If cleaning not used, something should be in the file
             # Not used for clean levels since cleaning may remove all data
             if clean_level == "none":
+                # Ensure data is present
                 assert not self.test_inst.empty
+
+                # Ensure the index has been set
+                assert self.test_inst.index.name is not None
         else:
             pytest.skip("Download data not available")
 

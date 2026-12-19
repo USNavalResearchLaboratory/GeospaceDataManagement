@@ -1,11 +1,11 @@
 """Unit and Integration Tests for GeospaceDataManagement.
 
-Note
-----
+Notes
+-----
 This file must remain empty of code for pytest to function.
 
-Example
--------
+Examples
+--------
 To run all tests:
 ::
 

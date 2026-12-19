@@ -64,18 +64,18 @@ import GeospaceDataManagement as gdm
 # defined at the top level.  These attributes will be copied over to the
 # Instrument object by GeospaceDataManagement.  The strings used here should
 # also be used to name this file platform_name.py
-platform = ''
-name = ''
+platform = ''  # The platform cannot contain any underscores
+name = ''  # The name cannot contain any underscores
 
 # Dictionary of data 'tags' and corresponding description
 tags = {'': 'description 1',  # this is the default
-        'tag_string': 'description 2'}
+        'tag_string': 'description 2'}  # Underscores are Ok
 
 # Let gdm know if there are multiple satellite platforms supported by these
 # routines.  Define a dictionary keyed by instrument ID, each with a list of
 # corresponding tags.  For example:
 # inst_ids = {'a': ['tag1', 'tag2'], 'b': ['tag2', 'tag3']}
-inst_ids = {'': ['', 'tag_string']}
+inst_ids = {'': ['', 'tag_string']}  # Underscores are also Ok here
 
 # The following attributes will be set to these default values upon
 # instantiation if not otherwise specified

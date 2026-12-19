@@ -705,7 +705,7 @@ class InstPropertyTests(object):
                                         {'name': 'who'},
                                         {'platform': 'doctor', 'name': 'who'}])
     def test_warn_inst_module_platform_name(self, kwargs):
-        """Test that warning is raised if multiple specifications provided.
+        """Test that warning is raised if conflicting specifications provided.
 
         Parameters
         ----------
@@ -718,8 +718,7 @@ class InstPropertyTests(object):
             tinst = GeospaceDataManagement.Instrument(
                 inst_module=self.testInst.inst_module, **kwargs)
 
-        default_str = ' '.join(["inst_module supplied along with",
-                                "platform/name. Defaulting to"])
+        default_str = "inst_module supplied along with"
         assert len(war) >= 1
         assert war[0].category == UserWarning
         assert default_str in str(war[0].message)
