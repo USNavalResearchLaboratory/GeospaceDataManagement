@@ -403,6 +403,7 @@ def today():
 
     return today_utc
 
+
 def eval_doy(doy):
     """Evaluate a day of year integer.
 
