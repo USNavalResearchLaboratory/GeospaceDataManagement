@@ -2402,12 +2402,8 @@ class Instrument(object):
 
         """
         if yr is not None and doy is not None:
-            if doy < 1 or doy > 366:
-                estr = ''.join(('Day of year (doy) is only valid between and ',
-                                'including 1-366.'))
-                raise ValueError(estr)
-
             # Verify arguments make sense, in context
+            gdm.utils.time.eval_doy(doy)
             _check_load_arguments_none([fname, stop_fname, date, end_date],
                                        raise_error=True)
 
@@ -2416,21 +2412,19 @@ class Instrument(object):
                                         "%Y %j")
             self._set_load_parameters(date=date, fid=None)
 
-            if end_yr is not None and end_doy is not None:
-                if end_doy < 1 or end_doy > 366:
-                    estr = ''.join(('Day of year (end_doy) is only valid ',
-                                    'between and including 1-366.'))
-                    raise ValueError(estr)
+            if end_yr is None and end_doy is None:
+                # Increment end by a day if none supplied
+                self.load_step = dt.timedelta(days=1)
+            elif end_yr is not None and end_doy is not None:
+                gdm.utils.time.eval_doy(end_doy)
+
+                # Set the ending date, datetime will roll over if not leap year
                 end_date = dt.datetime.strptime(
                     "{:.0f} {:.0f}".format(end_yr, end_doy), "%Y %j")
                 self.load_step = end_date - date
-            elif end_yr is not None or end_doy is not None:
-                estr = ''.join(('Both end_yr and end_doy must be set, ',
-                                'or neither.'))
-                raise ValueError(estr)
             else:
-                # Increment end by a day if none supplied
-                self.load_step = dt.timedelta(days=1)
+                estr = 'Both end_yr and end_doy must be set, or neither.'
+                raise ValueError(estr)
 
             curr = self.date
 
@@ -2444,12 +2438,8 @@ class Instrument(object):
             date = gdm.utils.time.filter_datetime_input(date)
 
             # Increment after determining the desired step size
-            if end_date is not None:
-                # Support loading a range of dates
-                self.load_step = end_date - date
-            else:
-                # Defaults to single day load
-                self.load_step = dt.timedelta(days=1)
+            self.load_step = dt.timedelta(days=1) if end_date is None else (
+                end_date - date)
             curr = date
 
         elif fname is not None:
@@ -2462,21 +2452,20 @@ class Instrument(object):
                                       fid=self.files.get_index(fname))
 
             # Check for loading by file range
-            if stop_fname is not None:
+            if stop_fname is None:
+                # Increment one file at a time
+                self.load_step = 0
+            else:
                 # Get index for both files so the delta may be computed
-                idx1 = self.files.get_index(fname)
-                idx2 = self.files.get_index(stop_fname)
-                diff = idx2 - idx1
-                if diff < 0:
+                self.load_step = self.files.get_index(
+                    stop_fname) - self.files.get_index(fname)
+
+                if self.load_step < 0:
                     estr = ''.join(('`stop_fname` must occur at a later date ',
                                     'than `fname`. Swapping filename inputs ',
                                     'will resolve the error.'))
                     raise ValueError(estr)
-                else:
-                    self.load_step = diff
-            else:
-                # Increment one file at a time
-                self.load_step = 0
+
             curr = self._fid.copy()
 
         elif _check_load_arguments_none([yr, doy, end_yr, end_doy, date,
@@ -2486,6 +2475,7 @@ class Instrument(object):
                 estr = ''.join(('`load()` is not supported with multi_file_day',
                                 '=True.'))
                 raise ValueError(estr)
+
             if self.pad is not None:
                 estr = ' '.join(('`load()` is not supported with data padding',
                                  'enabled.'))
@@ -2552,6 +2542,98 @@ class Instrument(object):
 
         return
 
+    def _get_pad_loop(self, curr):
+        """Determine the pad value for looping data and verify its correctness.
+
+        Parameters
+        ----------
+        curr : dt.datetime or int
+             Current date or file ID
+
+        Returns
+        -------
+        loop_pad : dt.timedelta
+            A time increment
+
+        """
+        # If `pad` or `multi_file_day` is True, need to load three days/files
+        loop_pad = self.pad if self.pad is not None else dt.timedelta(seconds=0)
+
+        # Check for consistency between loading range and data padding, if any
+        if self.pad is not None:
+            if self._load_by_date:
+                if curr + self.load_step < curr + loop_pad:
+                    estr = ''.join(('Data padding window must be shorter than ',
+                                    'data loading window. Load a greater ',
+                                    'range of data or shorten the padding.'))
+                    raise ValueError(estr)
+            else:
+                # Loading by file
+                wstr = ''.join(('Using a data padding window when loading by ',
+                                'file can produce unexpected results whenever',
+                                ' the padding window is longer than the range',
+                                ' of data in a file.'))
+                gdm.logger.warning(wstr)
+
+        return loop_pad
+
+    def _concat_slice_multiday_load(self, first_pad, last_pad, want_last_pad):
+        """Concatonate and slice the multi-day data loaded in.
+
+        Paramters
+        ---------
+        first_pad : dt.datetime
+            Time that the padding should begin
+        last_pad : dt.datetime
+            Time that the padding should end
+        want_last_pad : bool
+            We want the data from the pad for the full load
+
+        """
+        # Pad data based upon passed parameter
+        cdata = list()
+        include = None
+        if not self._empty(self._prev_data) and not self.empty:
+            # __getitem__ is used to handle data slicing
+            pdata = self.__getitem__(slice(first_pad, self.index[0]),
+                                     data=self._prev_data)
+            pindex = self._index(data=pdata)
+
+            # Test the data index, slicing if necessary
+            if len(pindex) > 0:
+                if pindex[-1] == self.index[0]:
+                    pdata = self.__getitem__(slice(-1), data=pdata)
+                cdata.append(pdata)
+                include = 1
+
+        if not self._empty(self._next_data) and not self.empty:
+            # __getitem__ is used to handle data slicing
+            ndata = self.__getitem__(slice(self.index[-1], last_pad),
+                                     data=self._next_data)
+            nindex = self._index(data=ndata)
+
+            # Test the data index, slicing if necessary
+            if len(nindex) > 1:
+                if nindex[0] == self.index[-1]:
+                    ndata = self.__getitem__(slice(1, len(nindex)), data=ndata)
+                cdata.append(ndata)
+                if include is None:
+                    include = 0
+
+        # Concatonate the current, previous, and next data
+        if len(cdata) > 0:
+            self.concat_data(cdata, include=include)
+
+        if len(self.index) > 0:
+            self.data = self[first_pad:last_pad]
+
+            # Want exclusive end slicing behavior from above
+            if not self.empty and (self.index[-1] == last_pad) and (
+                    not want_last_pad):
+                self.data = self[:-1]
+
+        return
+
     def _multiday_load(self, curr, kwargs):
         """Load multiple days of data.
 
@@ -2577,25 +2659,9 @@ class Instrument(object):
             If the data padding window is not consistent with the data set
 
         """
+        loop_pad = self._get_pad_loop(curr)
+
         # If `pad` or `multi_file_day` is True, need to load three days/files
-        loop_pad = self.pad if self.pad is not None else dt.timedelta(seconds=0)
-
-        # Check for consistency between loading range and data padding, if any
-        if self.pad is not None:
-            if self._load_by_date:
-                if curr + self.load_step < curr + loop_pad:
-                    estr = ''.join(('Data padding window must be shorter than ',
-                                    'data loading window. Load a greater ',
-                                    'range of data or shorten the padding.'))
-                    raise ValueError(estr)
-            else:
-                # Loading by file
-                wstr = ''.join(('Using a data padding window when loading by ',
-                                'file can produce unexpected results whenever',
-                                ' the padding window is longer than the range',
-                                ' of data in a file.'))
-                gdm.logger.warning(wstr)
-
         if self._empty(self._next_data) and self._empty(self._prev_data):
             # Data has not already been loaded for previous and next days.
             # Load data for all three.
@@ -2680,48 +2746,10 @@ class Instrument(object):
             raise ValueError("Can't have multi_file_day and load by file.")
 
         # Pad data based upon passed parameter
-        cdata = list()
-        include = None
-        if not self._empty(self._prev_data) and not self.empty:
-            # __getitem__ is used to handle data slicing
-            pdata = self.__getitem__(slice(first_pad, self.index[0]),
-                                     data=self._prev_data)
-            if not self._empty(pdata):
-                # Test the data index, slicing if necessary
-                pindex = self._index(data=pdata)
-                if len(pindex) > 0:
-                    if pindex[-1] == self.index[0]:
-                        pdata = self.__getitem__(slice(-1), data=pdata)
-                    cdata.append(pdata)
-                    include = 1
+        self._concat_slice_multiday_load(first_pad, last_pad, want_last_pad)
 
-        if not self._empty(self._next_data) and not self.empty:
-            # __getitem__ is used to handle data slicing
-            ndata = self.__getitem__(slice(self.index[-1], last_pad),
-                                     data=self._next_data)
-            if not self._empty(ndata):
-                # Test the data index, slicing if necessary
-                nindex = self._index(data=ndata)
-                if len(nindex) > 1:
-                    if nindex[0] == self.index[-1]:
-                        ndata = self.__getitem__(slice(1, len(nindex)),
-                                                 data=ndata)
-                    cdata.append(ndata)
-                    if include is None:
-                        include = 0
-
-        # Concatonate the current, previous, and next data
-        if len(cdata) > 0:
-            self.concat_data(cdata, include=include)
-
-        if len(self.index) > 0:
-            self.data = self[first_pad:last_pad]
-
-            # Want exclusive end slicing behavior from above
-            if not self.empty:
-                if (self.index[-1] == last_pad) and (not want_last_pad):
-                    self.data = self[:-1]
-
+        # Return values needed when trimming the pad after preprocessing and
+        # applyting custom functions
         return first_time, last_time, want_last_pad
 
     def _eval_unique_monotonic_increasing(self):
